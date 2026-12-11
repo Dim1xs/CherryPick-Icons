@@ -11,7 +11,7 @@ android {
         applicationId = "com.cosmod.launcherglass"
         minSdk = 31
         targetSdk = 35
-        versionCode = 601
+        versionCode = 602
         versionName = "0.3.4"
         buildConfigField("boolean", "STARTUP_DIAGNOSTICS", "false")
     }

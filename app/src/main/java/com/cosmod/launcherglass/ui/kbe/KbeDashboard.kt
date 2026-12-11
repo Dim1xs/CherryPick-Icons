@@ -26,12 +26,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
@@ -431,44 +433,61 @@ private fun Banner(onMelody: () -> Unit) {
     val materialColors = rememberSettingsColorScheme(dark = true)
     val interaction = remember { MutableInteractionSource() }
     val label = stringResource(R.string.ui_tweaks_banner_melody)
-    Box(
+    BoxWithConstraints(
         Modifier.fillMaxWidth().heightIn(min = 164.dp).snowEdge(SnowEdge.Card).clip(SquircleShape(28.dp))
             .combinedClickable(onClick = {}, onLongClick = onMelody,
                 onLongClickLabel = label, hapticFeedbackEnabled = false),
     ) {
-        val layer = if (picture != null) Modifier.layerBackdrop(picture) else Modifier
-        Box(Modifier.matchParentSize().then(layer).background(
-            Brush.horizontalGradient(listOf(Color(0xff21131b), Color(0xff562738), Color(0xff793347))),
-        )) {
-            Image(painterResource(R.drawable.cherrypick_home_artwork), null, Modifier.matchParentSize(),
-                contentScale = ContentScale.Crop)
-            Box(Modifier.matchParentSize().background(Brush.horizontalGradient(
-                0f to Color(0xb5100e10), .56f to Color(0x45100e10), .9f to Color.Transparent,
-            )))
-        }
-        Column(
-            Modifier.align(Alignment.BottomStart).padding(start = 22.dp, end = 18.dp, top = 18.dp, bottom = 17.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+        val iconSize = (maxWidth * .29f).coerceIn(64.dp, 104.dp)
+        val layer = if (picture != null)
+            Modifier.layerBackdrop(picture, drawRecordedContent = true) else Modifier
+        Box(Modifier.matchParentSize().then(layer).drawWithCache {
+            val rtl = layoutDirection == LayoutDirection.Rtl
+            val glowCenter = Offset(size.width * if (rtl) .2f else .8f, size.height * .5f)
+            val base = Brush.linearGradient(
+                listOf(Color(0xff25131e), Color(0xff652441), Color(0xff461a30)),
+                start = Offset(if (rtl) size.width else 0f, size.height),
+                end = Offset(if (rtl) 0f else size.width, 0f),
+            )
+            val glow = Brush.radialGradient(
+                listOf(Color(0x88e27b9d), Color.Transparent), glowCenter, size.height * .85f,
+            )
+            val rim = Stroke(width = 1.dp.toPx())
+            onDrawBehind {
+                drawRect(base)
+                drawRect(glow)
+                drawCircle(Color(0x30ffd6e5), size.height * .38f, glowCenter, style = rim)
+                drawCircle(Color(0x1fffd6e5), size.height * .49f, glowCenter, style = rim)
+            }
+        })
+        Row(
+            Modifier.align(Alignment.Center).fillMaxWidth().padding(horizontal = 22.dp, vertical = 18.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text("CherryPick", Modifier.semantics { heading() }, color = Color.White,
-                fontSize = 38.sp, fontWeight = FontWeight.SemiBold)
-            COUITheme(colors = materialColors) {
-                CompositionLocalProvider(LocalMaterialBackdrop provides material) {
-                    Box(
-                        Modifier.defaultMinSize(minWidth = 54.dp, minHeight = 34.dp)
-                            .then(
-                                if (material != null) Modifier.materialPanel(interaction, cornerRadius = 50.dp,
-                                    enabled = true, motionEnabled = false)
-                                else Modifier.background(Color(0x38ffffff), CircleShape)
-                            )
-                            .padding(horizontal = 13.dp, vertical = 5.dp),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Text("v${BuildConfig.VERSION_NAME}", color = Color.White,
-                            fontSize = 13.sp, fontWeight = FontWeight.Medium)
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("CherryPick", Modifier.semantics { heading() }, color = Color.White,
+                    fontSize = 34.sp, fontWeight = FontWeight.SemiBold)
+                COUITheme(colors = materialColors) {
+                    CompositionLocalProvider(LocalMaterialBackdrop provides material) {
+                        Box(
+                            Modifier.defaultMinSize(minWidth = 54.dp, minHeight = 34.dp)
+                                .then(
+                                    if (material != null) Modifier.materialPanel(interaction, cornerRadius = 50.dp,
+                                        enabled = true, motionEnabled = false)
+                                    else Modifier.background(Color(0x38ffffff), CircleShape)
+                                )
+                                .padding(horizontal = 13.dp, vertical = 5.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text("v${BuildConfig.VERSION_NAME}", color = Color.White,
+                                fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                        }
                     }
                 }
             }
+            Image(painterResource(R.drawable.ic_launcher_artwork), null,
+                Modifier.size(iconSize).clip(SquircleShape(iconSize / 4)))
         }
     }
 }
