@@ -98,8 +98,9 @@ internal class DockRenderer {
         }
         val shape=path ?: com.cosmod.launcherglass.util.ContinuousCorners.path(Path(),RectF(rect),radius)
         if(canvas.isHardwareAccelerated){
-            val prefsKey=PrefsHelper.gpuEffects.hashCode()*31+PrefsHelper.gradientOpacity*7+
-                PrefsHelper.iconStroke.hashCode()*13+PrefsHelper.strokeOpacity*17
+            val prefsKey=(((PrefsHelper.gpuEffects.hashCode()*31+PrefsHelper.gradientOpacity*7+
+                PrefsHelper.iconStroke.hashCode()*13+PrefsHelper.strokeOpacity*17)*31+
+                PrefsHelper.legacyGlassEdge.hashCode())*31+EdgeLight.revision.hashCode())
             val generation=wallpaper?.generationId ?: 0
             val structureChanged=keyRect!=rect || keyRadius!=radius || keyStyle!=style || keyPrefs!=prefsKey ||
                 keyRevision!=SurfaceMaterial.geometryRevision
@@ -113,7 +114,7 @@ internal class DockRenderer {
                 val recording=plate.beginRecording(w,h)
                 try {
                     recording.translate(-rect.left.toFloat(),-rect.top.toFloat())
-                    drawPlate(recording,rect,shape,radius,1f,wallpaper,source,style)
+                    drawPlate(recording,rect,shape,radius,1f,wallpaper,source,style,drawEdge=false)
                 }finally{plate.endRecording();android.os.Trace.endSection()}
                 keyWallpaper=wallpaper;keyGeneration=generation;keyRect.set(rect);keyRadius=radius
                 keySource=source?.let(::RectF);keyStyle=style;keyPrefs=prefsKey
@@ -123,10 +124,14 @@ internal class DockRenderer {
             val saved=canvas.save()
             try {canvas.translate(rect.left.toFloat(),rect.top.toFloat());canvas.drawRenderNode(plate)}
             finally{canvas.restoreToCount(saved)}
+            if(!PrefsHelper.legacyGlassEdge && style.christmas==null && alpha>0f){
+                EdgeLight.drawPath(canvas,shape,RectF(rect),view,alpha.coerceIn(0f,1f),
+                    com.cosmod.launcherglass.ui.EdgeSettings.SURFACE_DOCK,highlight=style.liquid)
+            }
         }else drawPlate(canvas,rect,shape,radius,alpha,wallpaper,source,style)
         return true
     }
-    internal fun drawPlate(canvas:Canvas,rect:Rect,shape:Path,radius:Float,alpha:Float,wallpaper:Bitmap?,source:RectF?,style:GlassStyle){
+    internal fun drawPlate(canvas:Canvas,rect:Rect,shape:Path,radius:Float,alpha:Float,wallpaper:Bitmap?,source:RectF?,style:GlassStyle,drawEdge:Boolean=true){
         val w=rect.width();val h=rect.height()
         val style=if(style.kyant!=null && radius>0f)
             style.copy(cornerField=GlassGeometry.contourField(contourMask(w,h,radius,shape,rect)))else style
@@ -192,21 +197,25 @@ internal class DockRenderer {
                 canvas.drawRect(0f,0f,w.toFloat(),h.toFloat(),paint);paint.shader=null
             }
             val highlight=style.kyant?.highlight ?: 0
-            if(highlight>0){
+            if(PrefsHelper.legacyGlassEdge && highlight>0){
                 val rim=GlassGeometry.rim(contourMask(w,h,radius,shape,rect),edgeOnly=true,opacity=highlight,optical=true)
                 paint.color=Color.WHITE
                 canvas.drawBitmap(rim,null,Rect(0,0,w,h),paint)
             }
         } finally {canvas.restoreToCount(saved)}
-        // Draw a directional antialiased contour directly at device resolution.
-        if(style.christmas==null && !DockSettings.auto && PrefsHelper.iconStroke && PrefsHelper.strokeOpacity>0 && alpha>0f){
-            val edge=Paint(Paint.ANTI_ALIAS_FLAG or Paint.DITHER_FLAG).apply {
-                this.style=Paint.Style.STROKE;strokeWidth=2f
-                val a=(PrefsHelper.strokeOpacity.coerceIn(0,100)*.8f*alpha).toInt().coerceIn(0,255)
-                shader=LinearGradient(rect.left.toFloat(),rect.top.toFloat(),rect.right.toFloat(),rect.bottom.toFloat(),
-                    intArrayOf(Color.argb(a,255,255,255),Color.argb(a/5,255,255,255),Color.argb(a/2,0,0,0)),null,Shader.TileMode.CLAMP)
+        if(style.christmas==null && alpha>0f){
+            if(PrefsHelper.legacyGlassEdge && !DockSettings.auto && PrefsHelper.iconStroke && PrefsHelper.strokeOpacity>0){
+                val edge=Paint(Paint.ANTI_ALIAS_FLAG or Paint.DITHER_FLAG).apply {
+                    this.style=Paint.Style.STROKE;strokeWidth=2f
+                    val a=(PrefsHelper.strokeOpacity.coerceIn(0,100)*.8f*alpha).toInt().coerceIn(0,255)
+                    shader=LinearGradient(rect.left.toFloat(),rect.top.toFloat(),rect.right.toFloat(),rect.bottom.toFloat(),
+                        intArrayOf(Color.argb(a,255,255,255),Color.argb(a/5,255,255,255),Color.argb(a/2,0,0,0)),null,Shader.TileMode.CLAMP)
+                }
+                val save=canvas.save();canvas.clipPath(shape);canvas.drawPath(shape,edge);canvas.restoreToCount(save)
+            }else if(drawEdge && !PrefsHelper.legacyGlassEdge){
+                EdgeLight.drawPath(canvas,shape,RectF(rect),null,alpha.coerceIn(0f,1f),
+                    com.cosmod.launcherglass.ui.EdgeSettings.SURFACE_DOCK,highlight=style.liquid)
             }
-            val save=canvas.save();canvas.clipPath(shape);canvas.drawPath(shape,edge);canvas.restoreToCount(save)
         }
     }
     private var finishNode:RenderNode?=null

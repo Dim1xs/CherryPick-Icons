@@ -1,8 +1,12 @@
 package com.cosmod.launcherglass.util
 
+import android.app.WallpaperColors
+import android.app.WallpaperManager
+import android.content.Context
 import android.graphics.Color
 import android.graphics.PorterDuff
 import android.graphics.PorterDuffColorFilter
+import kotlin.math.roundToInt
 
 /** Immutable snapshot shared by all icon render paths. Constructed on preference changes only. */
 data class IconPalette(val custom: Boolean, val background: Int, val foreground: Int, val clear: Boolean = false,
@@ -13,7 +17,28 @@ data class IconPalette(val custom: Boolean, val background: Int, val foreground:
     val colorsLogo get() = usesThemeColors || whiteGlyph || logoOverride != null
     val logoColor get() = logoOverride ?: foreground
     val filter = PorterDuffColorFilter(logoColor, PorterDuff.Mode.SRC_IN)
+
+    data class WallpaperTone(val hue: Int, val saturation: Int) {
+        fun saturationAt(amount: Int) = (saturation * amount / 50f).roundToInt().coerceIn(0, 100)
+    }
+
     companion object {
+        fun wallpaperTone(context: Context): WallpaperTone? = runCatching {
+            wallpaperTone(WallpaperManager.getInstance(context).getWallpaperColors(WallpaperManager.FLAG_SYSTEM))
+        }.getOrNull()
+
+        fun wallpaperTone(colors: WallpaperColors?): WallpaperTone? {
+            colors ?: return null
+            val hsv = FloatArray(3)
+            var primary: WallpaperTone? = null
+            for (color in listOfNotNull(colors.primaryColor, colors.secondaryColor, colors.tertiaryColor)) {
+                Color.colorToHSV(color.toArgb(), hsv)
+                val tone = WallpaperTone(hsv[0].roundToInt(), (hsv[1] * 100f).roundToInt())
+                if (primary == null) primary = tone
+                if (tone.saturation >= 12 && hsv[2] >= .16f) return tone
+            }
+            return primary?.copy(saturation = 0)
+        }
         fun isSystemDark(context: android.content.Context): Boolean =
             context.resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK ==
                 android.content.res.Configuration.UI_MODE_NIGHT_YES

@@ -69,42 +69,19 @@ internal object GlassGeometry {
     }
     private fun depth(shape:Geometry):FloatArray = synchronized(shape) {
         shape.depth?.let {return@synchronized it}
-        val w=shape.key.w;val h=shape.key.h;val alpha=shape.alpha
-        // The distance field follows native smooth corners, including padding.
-        // Sub-pixel seeds: a pixel of coverage a has its centre about a-0.5 px
-        // inside the anti-aliased contour, i.e. a depth of a in this field
-        // (whose first full pixel behind a hard edge has depth 1). A binary
-        // (alpha>=128) seed snapped the contour to whole pixels, and the thin
-        // rim showed every step of that staircase on curved corners.
-        val depth=FloatArray(alpha.size) {i ->
-            val a=(alpha[i].toInt() and 255)/255f
-            if(a<1f)a
-            else if(i%w==0 || i%w==w-1 || i/w==0 || i/w==h-1)1f else 1e6f
-        }
-        val diagonal=1.41421356f
-        for(y in 0 until h)for(x in 0 until w){
-            val i=y*w+x
-            if(x>0)depth[i]=min(depth[i],depth[i-1]+1f)
-            if(y>0){
-                depth[i]=min(depth[i],depth[i-w]+1f)
-                if(x>0)depth[i]=min(depth[i],depth[i-w-1]+diagonal)
-                if(x<w-1)depth[i]=min(depth[i],depth[i-w+1]+diagonal)
-            }
-        }
-        for(y in h-1 downTo 0)for(x in w-1 downTo 0){
-            val i=y*w+x
-            if(x<w-1)depth[i]=min(depth[i],depth[i+1]+1f)
-            if(y<h-1){
-                depth[i]=min(depth[i],depth[i+w]+1f)
-                if(x>0)depth[i]=min(depth[i],depth[i+w-1]+diagonal)
-                if(x<w-1)depth[i]=min(depth[i],depth[i+w+1]+diagonal)
-            }
-        }
+        val depth=com.cosmod.launcherglass.util.EuclideanDistance.subpixelDepth(shape.alpha,shape.key.w,shape.key.h)
         shape.depth=depth
         depth
     }
     @Synchronized fun rounding(mask:Bitmap)=geometry(mask).rounding
     @Synchronized fun box(mask:Bitmap)=geometry(mask).box
+    @Synchronized fun contourKey(mask:Bitmap):Any=geometry(mask).key
+    /** Shared read-only coverage and inner distance for diffuse lighting. */
+    data class LightField(val alpha:ByteArray,val depth:FloatArray)
+    @Synchronized fun lightField(mask:Bitmap):LightField {
+        val shape=geometry(mask)
+        return LightField(shape.alpha,depth(shape))
+    }
     /** Cached floating-point normals/depth of the actual contour, not a circular approximation. */
     // putShort writes the raw FP16 channel bits expected by RGBA_F16.
     @android.annotation.SuppressLint("HalfFloat")
@@ -175,11 +152,13 @@ internal object GlassGeometry {
             if(coverage==0f)continue
             val cx=x+.5f-width*.5f;val cy=y+.5f-height*.5f
             val d=max(distance[i]-.5f,0f)
-            val index=(d*8f).toInt()
-            val ring=if(index<steps)ringTable[index]else exp(-d/ringScale)
+            val step=d*8f
+            val index=step.toInt()
+            val fraction=step-index
+            val ring=if(index+1<steps)ringTable[index]+(ringTable[index+1]-ringTable[index])*fraction else exp(-d/ringScale)
             val bevel=when {
                 bevelTable==null -> 0f
-                index<steps -> bevelTable[index]
+                index+1<steps -> bevelTable[index]+(bevelTable[index+1]-bevelTable[index])*fraction
                 else -> exp(-d/bevelScale)
             }
             // Fade diagonally into the dark lower-right reflection.

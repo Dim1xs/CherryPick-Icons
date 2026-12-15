@@ -1525,7 +1525,7 @@ object TooltipDefaults {
             COUITheme.colorScheme.labelSecondary
         },
         titleColor: Color = COUITheme.colorScheme.labelPrimary,
-        actionColor: Color = COUITheme.colorScheme.primary,
+        actionColor: Color = COUITheme.colorScheme.labelTheme,
     ): TooltipColors = remember(containerColor, contentColor, titleColor, actionColor) {
         TooltipColors(
             containerColor = containerColor,

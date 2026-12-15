@@ -36,3 +36,5 @@ Thanks to @anime_killer2009 for substantial help: https://t.me/anime_killer2009
 Thanks to Kostubet Topics for their help: https://t.me/KostubetTopics
 
 Continuous corner geometry is adapted from [figma-squircle](https://github.com/phamfoo/figma-squircle), copyright 2021 Tien Pham, MIT License. The license is bundled at `app/src/main/assets/licenses/figma-squircle.txt`.
+
+Widget glass rendering, optical controls, tinting, and settings are adapted from [OFlow](https://github.com/Kostubet/OFlow) by Kostubet, licensed under GPL-3.0.

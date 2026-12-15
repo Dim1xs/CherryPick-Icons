@@ -114,6 +114,7 @@ object GpuWallpaperBlur {
     private val blurTarget = Target("CosmodBlur")
     private val folderTarget = Target("CherryPickFolderBlur")
     private val dockTarget = Target("CherryPickDockBlur")
+    private val widgetTarget = Target("CherryPickWidgetBlur")
     private val sampleTarget = Target("CosmodMotionSample")
     private val dissolveNode by lazy { RenderNode("CherryPick.wallpaperDissolve") }
     private var count = 0
@@ -132,6 +133,7 @@ object GpuWallpaperBlur {
 
     fun blurFolder(source:Bitmap,width:Int,height:Int,radius:Float,level:Int,vibrancy:Int,transparency:Int)=folderTarget.render(source,width,height,radius,level,vibrancy,transparency)
     fun blurDock(source:Bitmap,width:Int,height:Int,radius:Float,level:Int,vibrancy:Int,transparency:Int)=dockTarget.render(source,width,height,radius,level,vibrancy,transparency)
+    fun blurWidget(source:Bitmap,width:Int,height:Int,radius:Float,transparency:Int=0)=widgetTarget.render(source,width,height,radius,level=50,vibrancy=0,transparency=transparency)
 
     internal fun dissolve(old: Bitmap, next: Bitmap, screenWidth: Int, screenHeight: Int, progress: Float): Bitmap {
         val w = next.width
@@ -194,6 +196,7 @@ object GpuWallpaperBlur {
         blurTarget.close()
         folderTarget.close()
         dockTarget.close()
+        widgetTarget.close()
         sampleTarget.close()
     }
 }

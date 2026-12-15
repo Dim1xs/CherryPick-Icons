@@ -1,8 +1,7 @@
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
-    android:width="24dp" android:height="24dp"
-    android:viewportWidth="24" android:viewportHeight="24">
-    <path android:fillColor="#FFFFFFFF" android:fillAlpha="0.48" android:fillType="evenOdd"
-        android:pathData="M4,3h16a2,2 0,0 1,2 2v11a2,2 0,0 1,-2 2H4a2,2 0,0 1,-2 -2V5a2,2 0,0 1,2 -2z" />
-    <path android:fillColor="#FFFFFFFF" android:fillType="evenOdd"
-        android:pathData="M8,19h8l2,3H6z M6.5,7h3v3h-3z M11,7h3v3h-3z M15.5,7h3v3h-3z" />
+    android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24">
+    <path android:fillColor="#FFFFFFFF" android:fillAlpha="0.30" android:fillType="evenOdd"
+        android:pathData="M6,2.7H18Q21.3,2.7 21.3,6V18Q21.3,21.3 18,21.3H6Q2.7,21.3 2.7,18V6Q2.7,2.7 6,2.7Z" />
+    <path android:fillColor="#FFFFFFFF" android:fillAlpha="1" android:fillType="evenOdd"
+        android:pathData="M7.2,6.2H9.6Q11,6.2 11,7.6V10Q11,11.4 9.6,11.4H7.2Q5.8,11.4 5.8,10V7.6Q5.8,6.2 7.2,6.2ZM14.4,6.2H16.8Q18.2,6.2 18.2,7.6V10Q18.2,11.4 16.8,11.4H14.4Q13,11.4 13,10V7.6Q13,6.2 14.4,6.2ZM7.4,14.8H16.6Q18.2,14.8 18.2,16.4V16.6Q18.2,18.2 16.6,18.2H7.4Q5.8,18.2 5.8,16.6V16.4Q5.8,14.8 7.4,14.8Z" />
 </vector>

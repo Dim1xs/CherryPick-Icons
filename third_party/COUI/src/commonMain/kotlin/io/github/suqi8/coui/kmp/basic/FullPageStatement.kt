@@ -437,7 +437,7 @@ object FullPageStatementDefaults {
     fun fullPageStatementColors(
         titleColor: Color = COUITheme.colorScheme.labelPrimary,
         contentColor: Color = COUITheme.colorScheme.labelSecondary,
-        secondaryButtonColor: Color = COUITheme.colorScheme.primary,
+        secondaryButtonColor: Color = COUITheme.colorScheme.labelTheme,
     ): FullPageStatementColors = remember(titleColor, contentColor, secondaryButtonColor) {
         FullPageStatementColors(
             titleColor = titleColor,

@@ -319,7 +319,7 @@ object IconButtonDefaults {
      */
     @Composable
     fun toolbarTextButtonColors(
-        contentColor: Color = COUITheme.colorScheme.primary,
+        contentColor: Color = COUITheme.colorScheme.labelPrimary,
         disabledContentColor: Color = COUITheme.colorScheme.disabledNeutral,
     ): ToolbarTextButtonColors = remember(contentColor, disabledContentColor) {
         ToolbarTextButtonColors(

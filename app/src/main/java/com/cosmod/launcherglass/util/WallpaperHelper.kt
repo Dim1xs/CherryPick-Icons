@@ -84,11 +84,16 @@ object WallpaperHelper {
     }
     private val transparentFolder=OwnWallpaper({com.cosmod.launcherglass.xposed.FolderSettings.transparentProcessing},
         {com.cosmod.launcherglass.xposed.FolderSettings.needsTransparentBackdrop},{PrefsHelper.folderBlurEnabled},"FolderMaterial")
+    private val widgetOwn=OwnWallpaper({
+        val w=PrefsHelper.widgets
+        com.cosmod.launcherglass.xposed.ScopedGlassSettings.Processing(w.radius,0,0,50,w.liquid,transparency=w.blurTransparency)
+    },{PrefsHelper.widgetGlassEnabled},{PrefsHelper.widgetGlassEnabled},"PhotoWidget")
     private fun scoped(own:OwnWallpaper,context:Context?):Bitmap? {
         if(!PrefsHelper.backdropEnabled)return null
         val shared=getBlurredWallpaper(context)
         return if(own.needed())own.published?.takeUnless {it.isRecycled} ?: shared else shared
     }
+    fun getWidgetWallpaper(context:Context?=null):Bitmap? = scoped(widgetOwn,context)
     fun getFolderWallpaper(context:Context?=null,
         backdrop:com.cosmod.launcherglass.xposed.FolderBackdrop=com.cosmod.launcherglass.xposed.FolderBackdrop.OWN):Bitmap? =
         when(backdrop) {
@@ -114,7 +119,7 @@ object WallpaperHelper {
             (!dockOwn.needed() || dockOwn.published===image))staticDockWallpaper=image
         return image
     }
-    private data class Backdrops(val shared: Bitmap, val folder: Bitmap?, val dock: Bitmap?, val transparentFolder: Bitmap?)
+    private data class Backdrops(val shared: Bitmap, val folder: Bitmap?, val dock: Bitmap?, val transparentFolder: Bitmap?, val widget: Bitmap? = null)
     private class Dissolve(val previous: Backdrops, val next: Backdrops, val startedAt: Long, val captureEpoch: Long,
         val preserveDock:Boolean)
     @Volatile private var dissolve: Dissolve? = null
@@ -124,11 +129,14 @@ object WallpaperHelper {
         blurredWallpaper = frame.shared
         folderOwn.published = frame.folder
         transparentFolder.published = frame.transparentFolder
+        val widgetChanged = widgetOwn.published !== frame.widget
+        widgetOwn.published = frame.widget
         if(!preserveDock){
             dockOwn.published = frame.dock
             staticDockWallpaper = null
         }
         wallpaperStamp++
+        if (widgetChanged) mainHandler.post { com.cosmod.launcherglass.xposed.PhotoWidgetMaterial.onBackdropChanged() }
     }
 
     // Runs with the wallpaper lock. Usual live frames are never dissolved.
@@ -136,14 +144,15 @@ object WallpaperHelper {
         reuseStaticDock = true
         val next = Backdrops(candidate, synchronized(folderOwn.candidates) { folderOwn.candidates.remove(candidate) },
             synchronized(dockOwn.candidates) { dockOwn.candidates.remove(candidate) },
-            synchronized(transparentFolder.candidates) { transparentFolder.candidates.remove(candidate) })
+            synchronized(transparentFolder.candidates) { transparentFolder.candidates.remove(candidate) },
+            synchronized(widgetOwn.candidates) { widgetOwn.candidates.remove(candidate) })
         val old = blurredWallpaper?.takeUnless(Bitmap::isRecycled)
         if (!animated || old == null || !android.animation.ValueAnimator.areAnimatorsEnabled()) {
             dissolve = null
             applyBackdrops(next,preserveDock)
             return
         }
-        val previous = Backdrops(old, folderOwn.published, dockOwn.published, transparentFolder.published)
+        val previous = Backdrops(old, folderOwn.published, dockOwn.published, transparentFolder.published, widgetOwn.published)
         val swap = Dissolve(previous, next, SystemClock.uptimeMillis(), LauncherWallpaperCapture.captureEpoch,preserveDock)
         dissolve = swap
         advanceDissolve(swap)
@@ -167,8 +176,9 @@ object WallpaperHelper {
                     val dock = next.dock?.let { blend(old.dock ?: old.shared, it) }
                     val transparent = if(old.dock === old.transparentFolder && next.dock === next.transparentFolder) dock
                         else next.transparentFolder?.let { blend(old.transparentFolder ?: old.shared, it) }
+                    val widget = next.widget?.let { blend(old.widget ?: old.shared, it) }
                     Backdrops(blend(old.shared, next.shared), next.folder?.let { blend(old.folder ?: old.shared, it) },
-                        dock,transparent)
+                        dock,transparent,widget)
                 }.getOrNull() else null
                 synchronized(this) {
                     if (dissolve !== swap) return@execute
@@ -193,13 +203,14 @@ object WallpaperHelper {
                 synchronized(transparentFolder.candidates){transparentFolder.candidates[candidate]=sameFrame}
             else withOwn(transparentFolder,candidate,raw)
         }
+        if(widgetOwn.active())withOwn(widgetOwn,candidate,raw)
         return candidate
     }
     private fun withOwn(own:OwnWallpaper,candidate:Bitmap,raw:Bitmap) {
-        // Static dock processing is independent of transient wallpaper captures
-        // during unlock. Keep the completed texture until settings/wallpaper
-        // invalidation; the native hotseat animates its retained layer.
-        if(own===dockOwn && reuseStaticDock && appContext?.let { !isLiveWallpaper(it) }==true){
+        // Static dock and widget processing are independent of transient wallpaper captures
+        // during unlock/resume. Keep the completed texture until settings or wallpaper
+        // invalidation.
+        if((own===dockOwn || own===widgetOwn) && reuseStaticDock && appContext?.let { !isLiveWallpaper(it) }==true){
             own.published?.takeUnless {it.isRecycled}?.let {stable ->
                 synchronized(own.candidates){own.candidates[candidate]=stable}
                 return
@@ -216,10 +227,13 @@ object WallpaperHelper {
         val gpuImage=if(PrefsHelper.gpuEffects)try {
             val input=if(android.os.Build.VERSION.SDK_INT<33)BackdropVibrancy.applyCpu(raw,options.vibrancy)else raw
             val gpu=try {
-                if(own===dockOwn)GpuWallpaperBlur.blurDock(input,w,h,radius,options.lightening,options.vibrancy,options.transparency)
-                else GpuWallpaperBlur.blurFolder(input,w,h,radius,options.lightening,options.vibrancy,options.transparency)
+                when {
+                    own===dockOwn -> GpuWallpaperBlur.blurDock(input,w,h,radius,options.lightening,options.vibrancy,options.transparency)
+                    own===widgetOwn -> GpuWallpaperBlur.blurWidget(raw,w,h,radius,options.transparency)
+                    else -> GpuWallpaperBlur.blurFolder(input,w,h,radius,options.lightening,options.vibrancy,options.transparency)
+                }
             }finally{if(input!==raw)input.recycle()}
-            if(ShadowTone.gpuSupported)gpu else ShadowTone.applyCpu(gpu,options.lightening).also {if(it!==gpu)gpu.recycle()}
+            if(own===widgetOwn || ShadowTone.gpuSupported)gpu else ShadowTone.applyCpu(gpu,options.lightening).also {if(it!==gpu)gpu.recycle()}
         }catch(t:Throwable){
             GlassLogger.e(own.tag,"Own GPU processing unavailable; using CPU",t)
             null

@@ -349,11 +349,13 @@ object IconMaterialRenderer {
         return false
     }
     private fun holdWorkspaceSample(view:View?,sampler:Sampler):Boolean =
-        view!=null && PrefsHelper.staticAnimationBlur && !NativeSurfaceLive.isSampling && !sampler.style.folder &&
+        view!=null && !NativeSurfaceLive.isSampling && !sampler.style.folder &&
         !com.cosmod.launcherglass.util.LiveBlurEngine.isWorkspaceScrolling &&
         !com.cosmod.launcherglass.util.LiveBlurEngine.isEditing &&
-        com.cosmod.launcherglass.util.LiveBlurEngine.freezeAnimationWallpaper &&
-        sampler.appliedStyle==sampler.style && sampler.source!=null && sampler.presentedEffect!=null
+        sampler.appliedStyle==sampler.style && sampler.source!=null && sampler.presentedEffect!=null &&
+        ((PrefsHelper.staticAnimationBlur && com.cosmod.launcherglass.util.LiveBlurEngine.freezeAnimationWallpaper) ||
+            (sampler.style.widgetBackdrop && (com.cosmod.launcherglass.util.LiveBlurEngine.isAppLaunchInProgress ||
+                NativeSurfaceLive.active)))
 
     private fun samplerEffect(sampler:Sampler,wallpaper:Bitmap,rawSource:RectF,nowNs:Long=System.nanoTime(),view:View?=null,
         parent:ParentBackdrop.Sample?=null,correctWorkspacePose:Boolean=false):Boolean {
@@ -540,11 +542,14 @@ object IconMaterialRenderer {
         val scroll=com.cosmod.launcherglass.util.LiveBlurEngine.wallpaperScrollRatio
         var folderImage:Bitmap?=null
         var transparentFolderImage:Bitmap?=null
+        var widgetImage:Bitmap?=null
         for((drawable,sampler) in entries){
             restored=restoreSample(sampler) || restored
             if(holdWorkspaceSample(view,sampler)){sampler.staticHeld=true;continue}
             val scope=sampler.origin?.get() ?: view
-            val image=if(!sampler.style.folder)wallpaper else when(sampler.style.folderBackdrop){
+            val image=if(sampler.style.widgetBackdrop) {
+                widgetImage ?: (com.cosmod.launcherglass.util.WallpaperHelper.getWidgetWallpaper(view.context) ?: wallpaper).also {widgetImage=it}
+            } else if(!sampler.style.folder)wallpaper else when(sampler.style.folderBackdrop){
                 FolderBackdrop.ICON -> wallpaper
                 FolderBackdrop.OWN -> folderImage ?: (com.cosmod.launcherglass.util.WallpaperHelper.getFolderWallpaper(view.context) ?: wallpaper).also {folderImage=it}
                 FolderBackdrop.TRANSPARENT -> transparentFolderImage ?: (com.cosmod.launcherglass.util.WallpaperHelper
@@ -607,7 +612,7 @@ object IconMaterialRenderer {
 
     internal fun drawDesignLayers(canvas: Canvas, bounds: Rect, plateMask: Bitmap, glyph: Bitmap, glyphPaint: Paint,
         decorateGlyph: Boolean = true,decoratePlate:Boolean=true) {
-        if (decoratePlate && PrefsHelper.iconStroke && PrefsHelper.strokeOpacity > 0) {
+        if (PrefsHelper.legacyGlassEdge && decoratePlate && PrefsHelper.iconStroke && PrefsHelper.strokeOpacity > 0) {
             canvas.drawBitmap(GlassGeometry.rim(plateMask), null, bounds, Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG))
         }
         if (decorateGlyph && PrefsHelper.glyphShadow && PrefsHelper.shadowOpacity > 0) {
@@ -669,13 +674,13 @@ object IconMaterialRenderer {
         }else null
         val key = Key(mask, contourMask, glyph, width, height, color, tintAlpha, hideGlyph, blurred,
             if(volume && style.christmas==null)PrefsHelper.gradientOpacity else 0,
-            if (!hideGlyph && style.christmas==null && PrefsHelper.iconStroke) PrefsHelper.strokeOpacity else 0,
+            if (!hideGlyph && style.christmas==null && PrefsHelper.legacyGlassEdge && PrefsHelper.iconStroke) PrefsHelper.strokeOpacity else 0,
             if (PrefsHelper.glyphShadow) PrefsHelper.shadowOpacity else 0,
             PrefsHelper.glyphBottomShade,
             if (PrefsHelper.glyphStroke) PrefsHelper.glyphStrokeOpacity else 0,
             if (PrefsHelper.glyphStroke) PrefsHelper.glyphStrokeWidth else 0,
             if (PrefsHelper.glyphStroke) PrefsHelper.glyphStrokeBrightness else 0,
-            style.kyant?.highlight ?: 0,christmasSeed,christmasGlyph)
+            if (PrefsHelper.legacyGlassEdge) style.kyant?.highlight ?: 0 else 0,christmasSeed,christmasGlyph)
         if(!PrefsHelper.gpuEffects && canvas.isHardwareAccelerated){
             // Identical icons can occupy different wallpaper regions and need independent FPS clocks.
             val frameKey=CpuFrameKey(key,binding?.let {CpuFrameOwner(it.view,it.drawable)},
@@ -924,6 +929,21 @@ object IconMaterialRenderer {
                 ChristmasMaterial.drawFallback(plate,mask,width,height,style,christmasSeed ?: 0,christmasGlyph)
             }
             plate.drawBitmap(material.overlay, 0f, 0f, outputPaint)
+            if (!PrefsHelper.legacyGlassEdge && style.christmas == null && !style.folder && !style.widgetBackdrop && !style.colorOnly) {
+                val edgeBounds = Rect(0, 0, width, height)
+                val displayEdge = binding?.local?.let { minOf(it.width(), it.height()) } ?: minOf(width, height).toFloat()
+                val density = binding?.view?.resources?.displayMetrics?.density
+                    ?: android.content.res.Resources.getSystem().displayMetrics.density
+                EdgeLight.draw(
+                    plate, edgeBounds, contourMask,
+                    binding?.view?.takeUnless { NativeSurfaceLive.drawingFlight || !canvas.isHardwareAccelerated },
+                    style.liquid,
+                    shareRim = binding?.foreign == false && !NativeSurfaceLive.drawingFlight && !TransitionCapture.renderingSnapshot,
+                    surface = com.cosmod.launcherglass.ui.EdgeSettings.SURFACE_ICONS,
+                    displayEdge = displayEdge,
+                    density = density,
+                )
+            }
         } finally { canvas.restoreToCount(save) }
         draws++
         if (draws == 1 || draws % 2000 == 0) {

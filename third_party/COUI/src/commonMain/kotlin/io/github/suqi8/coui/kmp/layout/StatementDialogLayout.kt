@@ -572,7 +572,7 @@ internal fun IndividualStatementDialogContent(
                     .clickable(role = Role.Button, onClick = onExit)
                     .padding(horizontal = ExitTextRipplePaddingHorizontal, vertical = ExitTextRipplePaddingVertical),
                 style = COUITheme.textStyles.buttonL,
-                color = COUITheme.colorScheme.primary,
+                color = COUITheme.colorScheme.link,
                 textAlign = TextAlign.Center,
             )
         }

@@ -327,4 +327,18 @@
     <string name="ui_dashboard_build">Сборка</string>
     <string name="ui_language_system">Как в системе</string>
     <string name="ui_color_scheme">Цветовая схема</string>
+    <string name="edge_title">Краевое освещение</string>
+    <string name="edge_strength">Сила блика</string>
+    <string name="edge_width">Ширина блика</string>
+    <string name="ui_edge_softness">Мягкость кромки</string>
+    <string name="ui_edge_spread">Длина блика</string>
+    <string name="ui_edge_direction">Направление света</string>
+    <string name="ui_edge_direction_hint">0° — справа, 90° — снизу, 180° — слева, 270° — сверху.</string>
+    <string name="ui_dark_contour">Чёрный контур</string>
+    <string name="ui_dark_contour_strength">Непрозрачность контура</string>
+    <string name="ui_dark_contour_width">Толщина контура</string>
+    <string name="ui_dark_contour_softness">Мягкость внутреннего края</string>
+    <string name="ui_dark_contour_overlap">Блик поверх контура</string>
+    <string name="ui_legacy_glass_edge">Старая окантовка</string>
+    <string name="ui_legacy_glass_edge_hint">Использовать прежнюю статичную диагональную окантовку вместо краевого освещения и чёрного контура.</string>
 </resources>

@@ -237,7 +237,7 @@ object LauncherWallpaperCapture {
                     LiveBlurEngine.onActivityResumed()
                     resumeOnHomeFrame()
                     com.cosmod.launcherglass.xposed.AutoMenuBridge.reconnect()
-                    com.cosmod.launcherglass.xposed.WidgetFlight.onLauncherFocused()
+                    com.cosmod.launcherglass.xposed.PhotoWidgetMaterial.onLauncherFocused()
                 } else if (!focused) captureGate.homeHidden()
             }.also {view.viewTreeObserver.addOnWindowFocusChangeListener(it)}
         }

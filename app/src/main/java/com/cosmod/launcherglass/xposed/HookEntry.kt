@@ -259,6 +259,8 @@ class HookEntry {
                         override fun afterHookedMethod(param: MethodHookParam) {
                             if (param.result == false || param.hasThrowable()) {
                                 com.cosmod.launcherglass.util.LiveBlurEngine.onHomeReturnStarted()
+                            } else {
+                                PhotoWidgetMaterial.onAppLaunched(param.args.firstOrNull() as? android.view.View)
                             }
                         }
                     })

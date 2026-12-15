@@ -27,7 +27,7 @@ open class ScopedSettingsKeys(val prefix:String,val own:String,
             SettingsProvider.KEY_BLUR_LIGHTENING,SettingsProvider.KEY_LIQUID_WIDTH,SettingsProvider.KEY_LIQUID_DISTORTION) + kyantOpticsKeys
         val BOOLEANS=listOf(SettingsProvider.KEY_BLUR_RADIUS_ENABLED,SettingsProvider.KEY_BLUR_TONE_ENABLED,
             SettingsProvider.KEY_KYANT_MAGNIFIER,SettingsProvider.KEY_KYANT_CONTROL_CENTER)
-        val all:List<ScopedSettingsKeys> get()=listOf(FolderSettingsKeys,DockSettingsKeys,WidgetSettingsKeys)
+        val all:List<ScopedSettingsKeys> get()=listOf(FolderSettingsKeys,DockSettingsKeys)
         fun scopeOf(key:String):ScopedSettingsKeys?=all.firstOrNull {it.base(key)!=null}
         /** The base icon key of a scoped key, or null for a non-scoped key. */
         fun baseOf(key:String):String?=all.firstNotNullOfOrNull {it.base(key)}
@@ -51,5 +51,3 @@ object FolderSettingsKeys:ScopedSettingsKeys("folder_","folder_own_settings") {
 object DockSettingsKeys:ScopedSettingsKeys("dock_","dock_own_settings") {
     const val OWN="dock_own_settings"
 }
-
-internal object WidgetSettingsKeys:ScopedSettingsKeys("widget_","widget_own_kyant",kyantOpticsKeys,emptyList())

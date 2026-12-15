@@ -35,9 +35,10 @@ internal class ModuleAppearancePreview(
     private var transition:ValueAnimator?=null
     private val dockRenderer=DockRenderer()
     private val emptyGlyph=Bitmap.createBitmap(1,1,Bitmap.Config.ARGB_8888)
-    private val widgetMasks = android.util.LruCache<Pair<Int, Int>, Bitmap>(4)
+    private val widgetMasks = android.util.LruCache<Triple<Int, Int, Int>, Bitmap>(8)
     private var iconSnow: WeatherSnow.Texture? = null
     private val widgetInk = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val widgetPath = Path()
     private val photoPlaceholder by lazy { requireNotNull(context.getDrawable(R.drawable.ic_module_image)).mutate() }
     private val defaultFolderMask by lazy {
         Bitmap.createBitmap(160, 160, Bitmap.Config.ARGB_8888).apply {
@@ -57,7 +58,10 @@ internal class ModuleAppearancePreview(
     private var launcherIcon: LauncherIconPreview.Sample? = null
     private var logoPlacement=IconLogoOverrides.default
     private var iconGlass=GlassStyle.icons()
-    private var widgetKyant:KyantOptics?=null
+    private var widgetMaterial=WidgetMaterialSettings.read(Bundle())
+    private var widgetProcessing=ScopedGlassSettings.Processing(10,0,0,50,false)
+    private var widgetElementsFollowBackground=false
+    private var widgetElementPaint:Paint?=null
     private var iconProcessing=ScopedGlassSettings.Processing(0,0,0,50,false)
     private var saturation=100
     private var tintedPalette: IconPalette? = null
@@ -192,17 +196,35 @@ internal class ModuleAppearancePreview(
         }
         val bundle=Bundle().apply {
             for((key,value) in frozenSettings ?: prefs.all)when(value){is Int->putInt(key,value);is Boolean->putBoolean(key,value)}
-            if(getBoolean(WidgetSettingsKeys.own))for(base in WidgetSettingsKeys.integers){
-                val key=WidgetSettingsKeys.key(base)
-                if(!containsKey(key))putInt(key,SettingsDefaults.inheritedGlassInteger(prefs,WidgetSettingsKeys,base))
-            }
         }
-        widgetKyant=WidgetGlassSettings.kyantOverride(bundle)
+        val widgetWallpaperTone = if (WidgetMaterialSettings.followsWallpaper(bundle)) IconPalette.wallpaperTone(context) else null
+        widgetMaterial = WidgetMaterialSettings.read(bundle, widgetWallpaperTone)
+        widgetProcessing = ScopedGlassSettings.Processing(
+            widgetMaterial.radius, 0, 0, 50, widgetMaterial.liquid, transparency = widgetMaterial.blurTransparency
+        )
+        widgetElementsFollowBackground = bundle.getBoolean(WidgetSettings.ELEMENTS_FOLLOW_BG, false)
+        widgetElementPaint = if (bundle.getBoolean(WidgetSettings.LOGO_TINT, false) && !widgetElementsFollowBackground) {
+            Paint().apply {
+                colorFilter = ColorMatrixColorFilter(
+                    WidgetElementTint.matrix(
+                        WidgetMaterialSettings.color(
+                            n(WidgetSettings.LOGO_HUE),
+                            n(WidgetSettings.LOGO_SATURATION),
+                            n(WidgetSettings.LOGO_BRIGHTNESS),
+                            0,
+                        ),
+                        n(WidgetSettings.LOGO_TRANSPARENCY),
+                    )
+                )
+            }
+        } else null
         PrefsHelper.iconPalette=(paletteOverride ?: AutoIconPalette.resolve(context, appearance,
             flag(Keys.KEY_NATIVE_ICON_DARK,IconPalette.isSystemDark(context))) ?: IconPalette.resolve(context,n(Keys.KEY_COLOR_MODE),n(keys[0]),n(keys[1]),
             if(clear)n(Keys.KEY_CLEAR_BRIGHTNESS)else n(keys[2]),dark,clear))
             .let { CustomIconTone.apply(it, bundle) }
             .copy(logoOverride = com.cosmod.launcherglass.util.LogoColor.read(bundle))
+        PrefsHelper.legacyGlassEdge = flag(Keys.KEY_DEVELOPER_MODE, false) && flag(Keys.KEY_LEGACY_GLASS_EDGE, false)
+        EdgeLight.update(bundle)
         val design=b(Keys.KEY_DESIGN_ENABLED)
         PrefsHelper.iconStroke=design && b(Keys.KEY_ICON_STROKE)
         PrefsHelper.strokeOpacity=n(Keys.KEY_STROKE_OPACITY)
@@ -325,9 +347,7 @@ internal class ModuleAppearancePreview(
             val top=(h-edge)/2f
             when(scope){
                 "dock" -> drawDock(canvas,w,h,top,edge)
-                "widget_photo" -> drawPhotoWidgets(canvas, w, h)
-                "widget_clock" -> drawStatusWidget(canvas, w, h, WidgetKind.CLOCK)
-                "widget_weather" -> drawStatusWidget(canvas, w, h, WidgetKind.WEATHER)
+                "widgets" -> drawAllWidgets(canvas, w, h)
                 "folders" -> drawFolders(canvas,w,h)
                 "preset_desktop" -> {
                     drawIconGrid(canvas,w,h*.79f)
@@ -516,97 +536,222 @@ internal class ModuleAppearancePreview(
         }
     }
 
-    private fun drawPhotoWidgets(canvas: Canvas, width: Float, height: Float) {
-        val gap = width * .035f
-        val size = minOf(height * .76f, (width * .90f - gap) / 3)
-        val left = (width - size * 3 - gap) / 2
-        val top = (height - size) / 2
-        drawPhoto(canvas, RectF(left, top, left + size * 2, top + size))
-        drawPhoto(canvas, RectF(left + size * 2 + gap, top, left + size * 3 + gap, top + size))
+    private fun drawAllWidgets(canvas: Canvas, width: Float, height: Float) {
+        val gap = width * .045f
+        val cardH = minOf(height * .76f, width * .34f)
+        val weatherW = cardH * 1.48f
+        val photoW = cardH * 1.24f
+        val totalW = weatherW + gap + photoW
+        val left = (width - totalW) / 2f
+        val top = (height - cardH) / 2f
+        drawWidgetCard(canvas, RectF(left, top, left + weatherW, top + cardH), isPhoto = false)
+        drawWidgetCard(canvas, RectF(left + weatherW + gap, top, left + totalW, top + cardH), isPhoto = true)
     }
 
-    private fun widgetEnabled(kind: WidgetKind) = b(Keys.KEY_ENABLED) && desktopFeature(requireNotNull(kind.switchKey)) &&
-        (b(Keys.KEY_BLUR_ENABLED) || iconGlass.colorOnly || PrefsHelper.iconPalette.autoLook >= 0)
+    private fun widgetStyle(): GlassStyle {
+        val kyant = if (widgetMaterial.liquid && android.os.Build.VERSION.SDK_INT >= 33) {
+            KyantOptics(
+                width = widgetMaterial.width,
+                distortion = widgetMaterial.distortion,
+                highlight = 0,
+                dispersion = widgetMaterial.dispersion,
+                vibrancy = 100,
+            )
+        } else null
+        val base = GlassStyle(
+            liquid = widgetMaterial.liquid && kyant != null,
+            width = widgetMaterial.width,
+            distortion = widgetMaterial.distortion,
+            radius = widgetMaterial.radius,
+            opacity = widgetMaterial.backgroundTint?.opacity ?: 0,
+            filter = widgetMaterial.effectiveBackdropFilter,
+            plateColor = widgetMaterial.backgroundTint?.color ?: Color.WHITE,
+            extendedLens = true,
+            kyant = kyant,
+            finish = GlassFinish(),
+            widgetRefraction = true,
+            widgetBackdrop = true,
+        )
+        if (widgetMaterial.christmas && android.os.Build.VERSION.SDK_INT >= 33) {
+            return base.withChristmas(
+                PrefsHelper.christmas.copy(
+                    blur = widgetMaterial.radius > 0,
+                    blurSize = widgetMaterial.radius,
+                    plateOpacity = widgetMaterial.backgroundTint?.opacity ?: 0,
+                )
+            )
+        }
+        return base
+    }
 
-    private fun drawWidgetSurface(canvas: Canvas, bounds: RectF, kind: WidgetKind, enabled: Boolean) {
-        if (enabled) {
-            val style = WidgetGlassSettings.style(iconGlass, kind, PrefsHelper.iconPalette.autoLook,
-                n(requireNotNull(kind.opacityKey)),
-                n(Keys.KEY_PHOTO_WIDGET_LIQUID_WIDTH), n(Keys.KEY_PHOTO_WIDGET_LIQUID_DISTORTION),
-                b(Keys.KEY_WIDGET_MATCH_ICON_OPACITY), widgetKyant)
-            val h = 120
+    private fun drawWidgetCard(canvas: Canvas, bounds: RectF, isPhoto: Boolean) {
+        val styled = b(Keys.KEY_ENABLED) && b(ModuleFeatures.DESKTOP) &&
+            widgetMaterial.enabled && (isPhoto || widgetMaterial.allWidgets)
+        val radius = if (styled && widgetMaterial.customFrame) {
+            minOf(bounds.width(), bounds.height()) * widgetMaterial.corner / 100f
+        } else {
+            bounds.height() * .20f
+        }
+        val mask = if (styled) {
+            val h = bounds.height().roundToInt().coerceIn(140, 320)
             val w = (h * bounds.width() / bounds.height()).roundToInt().coerceAtLeast(1)
-            val key = w to h
-            val mask = widgetMasks.get(key) ?: Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888).also {
+            val maskRadius = (radius * h / bounds.height()).roundToInt()
+            val key = Triple(w, h, maskRadius)
+            widgetMasks.get(key) ?: Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888).also {
                 val maskPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE }
-                Canvas(it).drawPath(ContinuousCorners.path(Path(), RectF(0f, 0f, w.toFloat(), h.toFloat()), h * .20f), maskPaint)
+                Canvas(it).drawRoundRect(0f, 0f, w.toFloat(), h.toFloat(), maskRadius.toFloat(), maskRadius.toFloat(), maskPaint)
                 widgetMasks.put(key, it)
             }
-            val glass=if(style.liquid && style.kyant?.needsBackdrop==true)
-                style.copy(cornerField=GlassGeometry.contourField(mask)) else style
-            drawPlate(canvas, bounds, glass, iconProcessing, mask)
+        } else null
+
+        val baseStyle = if (styled) widgetStyle() else null
+        if (styled && mask != null && baseStyle != null) {
+            val glass = when {
+                baseStyle.christmas != null -> baseStyle.copy(
+                    christmasScale = bounds.width() / mask.width,
+                    christmasIdentity = if (isPhoto) 102 else 101,
+                )
+                baseStyle.liquid && baseStyle.kyant?.needsBackdrop == true ->
+                    baseStyle.copy(cornerField = GlassGeometry.contourField(mask))
+                else -> baseStyle
+            }
+            drawPlate(canvas, bounds, glass, widgetProcessing, mask)
         } else {
+            widgetInk.reset()
+            widgetInk.isAntiAlias = true
             widgetInk.color = 0xff26292f.toInt()
-            canvas.drawPath(ContinuousCorners.path(Path(), bounds, bounds.height() * .20f), widgetInk)
+            canvas.drawRoundRect(bounds, radius, radius, widgetInk)
         }
-    }
 
-    private fun drawPhoto(canvas: Canvas, bounds: RectF) {
-        val enabled = widgetEnabled(WidgetKind.PHOTO)
-        drawWidgetSurface(canvas, bounds, WidgetKind.PHOTO, enabled)
-        val size = bounds.height()
-        val save=canvas.save()
+        val rect = bounds.toRect()
+        val contentSave = canvas.save()
         try {
-            canvas.clipPath(ContinuousCorners.path(Path(), bounds, size * .20f))
-            val alpha = if (enabled && !iconGlass.colorOnly && !b(Keys.KEY_PHOTO_WIDGET_WHITE_OPAQUE))
-                n(Keys.KEY_PHOTO_WIDGET_OPACITY) / 100f else 1f
-            val tint = if (enabled && (iconGlass.colorOnly || b(Keys.KEY_PHOTO_WIDGET_TINT)))
-                PrefsHelper.iconPalette.foreground else Color.WHITE
-            widgetInk.color = tint
-            widgetInk.alpha = (28 * alpha).roundToInt()
-            canvas.drawRect(bounds, widgetInk)
-            photoPlaceholder.setTint(tint)
-            photoPlaceholder.alpha = if(enabled && !iconGlass.colorOnly && b(Keys.KEY_PHOTO_WIDGET_WHITE_OPAQUE))
-                255 else (195 * alpha).roundToInt()
-            val half = size * .19f
-            photoPlaceholder.bounds = RectF(bounds.centerX() - half, bounds.centerY() - half,
-                bounds.centerX() + half, bounds.centerY() + half).toRect()
-            photoPlaceholder.draw(canvas)
-        }finally {
-            canvas.restoreToCount(save)
+            widgetPath.rewind()
+            widgetPath.addRoundRect(bounds, radius, radius, Path.Direction.CW)
+            canvas.clipPath(widgetPath)
+            if (styled) {
+                val layerPaint = Paint().apply {
+                    alpha = (widgetMaterial.opacity * 2.55f).roundToInt().coerceIn(0, 255)
+                    if (!widgetMaterial.hasFade) colorFilter = widgetMaterial.tintFilter
+                }
+                canvas.saveLayer(bounds, layerPaint)
+                if (widgetMaterial.hasFade && widgetMaterial.tintFilter != null) {
+                    canvas.saveLayer(bounds, Paint().apply { colorFilter = widgetMaterial.tintFilter })
+                }
+            }
+            if (isPhoto) {
+                drawSamplePhotoContent(canvas, bounds)
+            } else {
+                drawSampleWeatherContent(canvas, bounds, drawElements = !styled || widgetElementsFollowBackground)
+            }
+            if (styled) {
+                if (widgetMaterial.hasFade && widgetMaterial.tintFilter != null) {
+                    canvas.restore()
+                }
+                if (widgetMaterial.hasFade) {
+                    PhotoFade.apply(canvas, rect, widgetMaterial.fadeHeight, widgetMaterial.fade, widgetMaterial.fadeSmoothness)
+                }
+                canvas.restore()
+            }
+        } finally {
+            canvas.restoreToCount(contentSave)
+        }
+
+        if (styled) {
+            if (widgetMaterial.customFrame && widgetMaterial.shade > 0) {
+                GlassFrame.draw(canvas, rect, radius, widgetMaterial.shade, 0, 0)
+            }
+            if (baseStyle?.christmas == null) {
+                if (PrefsHelper.legacyGlassEdge) {
+                    if (widgetMaterial.rim > 0 && mask != null) {
+                        canvas.drawBitmap(GlassGeometry.rim(mask, opacity = widgetMaterial.rim), null, rect, paint)
+                    }
+                } else {
+                    widgetPath.rewind()
+                    widgetPath.addRoundRect(bounds, radius, radius, Path.Direction.CW)
+                    EdgeLight.drawPath(canvas, widgetPath, bounds, null, 1f, EdgeSettings.SURFACE_WIDGETS, highlight = widgetMaterial.liquid)
+                }
+            }
+            if (!isPhoto && !widgetElementsFollowBackground) {
+                val elemSave = canvas.save()
+                try {
+                    if (widgetElementPaint != null) canvas.saveLayer(bounds, widgetElementPaint)
+                    drawWeatherElements(canvas, bounds)
+                    if (widgetElementPaint != null) canvas.restore()
+                } finally {
+                    canvas.restoreToCount(elemSave)
+                }
+            }
         }
     }
 
-    private fun drawStatusWidget(canvas: Canvas, width: Float, height: Float, kind: WidgetKind) {
-        val size = minOf(height * .76f, width * .40f)
-        val bounds = RectF(width / 2 - size, (height - size) / 2, width / 2 + size, (height + size) / 2)
-        drawWidgetSurface(canvas, bounds, kind, widgetEnabled(kind))
-        val x = bounds.left + size * .44f
-        val y = bounds.centerY()
+    private fun drawSamplePhotoContent(canvas: Canvas, bounds: RectF) {
+        widgetInk.reset()
+        widgetInk.isAntiAlias = true
+        widgetInk.shader = LinearGradient(
+            bounds.left, bounds.top, bounds.left, bounds.bottom,
+            intArrayOf(0xff3c7ec4.toInt(), 0xff7fb4df.toInt(), 0xff2b5349.toInt()),
+            floatArrayOf(0f, .58f, 1f),
+            Shader.TileMode.CLAMP,
+        )
+        canvas.drawRect(bounds, widgetInk)
+        widgetInk.shader = null
+        widgetInk.color = 0xfffde68a.toInt()
+        canvas.drawCircle(bounds.right - bounds.width() * .26f, bounds.top + bounds.height() * .28f, bounds.height() * .11f, widgetInk)
+        widgetPath.rewind()
+        widgetPath.moveTo(bounds.left, bounds.bottom)
+        widgetPath.lineTo(bounds.left + bounds.width() * .35f, bounds.top + bounds.height() * .56f)
+        widgetPath.lineTo(bounds.left + bounds.width() * .68f, bounds.top + bounds.height() * .74f)
+        widgetPath.lineTo(bounds.right, bounds.top + bounds.height() * .50f)
+        widgetPath.lineTo(bounds.right, bounds.bottom)
+        widgetPath.close()
+        widgetInk.color = 0xff1e3a34.toInt()
+        canvas.drawPath(widgetPath, widgetInk)
+        val half = bounds.height() * .16f
+        photoPlaceholder.setTint(0xc8ffffff.toInt())
+        photoPlaceholder.bounds = RectF(
+            bounds.centerX() - half, bounds.centerY() - half,
+            bounds.centerX() + half, bounds.centerY() + half,
+        ).toRect()
+        photoPlaceholder.draw(canvas)
+    }
+
+    private fun drawSampleWeatherContent(canvas: Canvas, bounds: RectF, drawElements: Boolean) {
+        widgetInk.reset()
+        widgetInk.isAntiAlias = true
+        widgetInk.shader = LinearGradient(
+            bounds.left, bounds.top, bounds.right, bounds.bottom,
+            intArrayOf(0xff23456b.toInt(), 0xff355c87.toInt()),
+            null,
+            Shader.TileMode.CLAMP,
+        )
+        canvas.drawRect(bounds, widgetInk)
+        widgetInk.shader = null
+        if (drawElements) drawWeatherElements(canvas, bounds)
+    }
+
+    private fun drawWeatherElements(canvas: Canvas, bounds: RectF) {
+        val size = bounds.height()
+        val x = bounds.left + size * .38f
+        val y = bounds.centerY() - size * .06f
+        widgetInk.reset()
+        widgetInk.isAntiAlias = true
+        widgetInk.color = 0xffffdc81.toInt()
+        canvas.drawCircle(x + size * .07f, y - size * .09f, size * .13f, widgetInk)
         widgetInk.color = Color.WHITE
-        widgetInk.strokeCap = Paint.Cap.ROUND
-        if (kind == WidgetKind.CLOCK) {
-            widgetInk.style = Paint.Style.STROKE
-            widgetInk.strokeWidth = size * .015f
-            canvas.drawCircle(x, y, size * .25f, widgetInk)
-            widgetInk.style = Paint.Style.FILL
-            widgetInk.strokeWidth = size * .025f
-            canvas.drawLine(x, y, x - size * .09f, y - size * .06f, widgetInk)
-            canvas.drawLine(x, y, x + size * .13f, y - size * .11f, widgetInk)
-        } else {
-            widgetInk.color = 0xffffdc81.toInt()
-            canvas.drawCircle(x + size * .07f, y - size * .093f, size * .14f, widgetInk)
-            widgetInk.color = Color.WHITE
-            canvas.drawCircle(x - size * .057f, y, size * .12f, widgetInk)
-            canvas.drawRoundRect(x - size * .20f, y - size * .014f, x + size * .18f, y + size * .116f,
-                size * .065f, size * .065f, widgetInk)
-        }
+        canvas.drawCircle(x - size * .05f, y, size * .115f, widgetInk)
+        canvas.drawRoundRect(
+            x - size * .18f, y - size * .01f,
+            x + size * .17f, y + size * .11f,
+            size * .06f, size * .06f, widgetInk,
+        )
         widgetInk.textAlign = Paint.Align.LEFT
         widgetInk.typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
-        widgetInk.textSize = size * .39f
-        val clock = kind == WidgetKind.CLOCK
-        canvas.drawText(if (clock) "10:08" else "18°", bounds.left + size * .78f,
-            y - (widgetInk.ascent() + widgetInk.descent()) / 2f, widgetInk)
+        widgetInk.textSize = size * .36f
+        canvas.drawText("18°", bounds.left + size * .68f, y - (widgetInk.ascent() + widgetInk.descent()) / 2f, widgetInk)
+        widgetInk.alpha = 210
+        widgetInk.textSize = size * .15f
+        canvas.drawText("Clear", bounds.left + size * .22f, bounds.bottom - size * .18f, widgetInk)
     }
 
     private fun drawPlate(canvas:Canvas,bounds:RectF,style:GlassStyle,processing:ScopedGlassSettings.Processing,mask:Bitmap=folderMask ?: defaultFolderMask){
@@ -619,5 +764,13 @@ internal class ModuleAppearancePreview(
                 alpha,style.christmas==null)
         }
         SurfaceMaterial.drawRims(canvas,rect,mask,style)
+        if (style.folder && style.christmas == null && !PrefsHelper.legacyGlassEdge) {
+            EdgeLight.draw(
+                canvas, rect, mask, null, style.liquid,
+                surface = EdgeSettings.SURFACE_FOLDERS,
+                displayEdge = minOf(bounds.width(), bounds.height()),
+                density = resources.displayMetrics.density,
+            )
+        }
     }
 }

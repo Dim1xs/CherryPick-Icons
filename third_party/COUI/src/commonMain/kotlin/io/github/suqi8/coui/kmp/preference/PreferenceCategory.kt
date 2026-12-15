@@ -342,7 +342,7 @@ object PreferenceCategoryDefaults {
 
     /** The default text button color (COUI text_button ?couiColorPrimary). */
     @Composable
-    fun textButtonColor(): Color = COUITheme.colorScheme.primary
+    fun textButtonColor(): Color = COUITheme.colorScheme.labelTheme
 
     /**
      * The default [TextWithIcon] text color: couiColorPrimaryNeutral when it is clickable, otherwise

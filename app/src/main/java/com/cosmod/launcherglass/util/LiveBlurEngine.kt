@@ -430,7 +430,7 @@ object LiveBlurEngine {
 
     fun onActivityResumed() = onMainThread {
         val returning = !isResumed || isAppLaunchInProgress
-        if (!isResumed) com.cosmod.launcherglass.xposed.WidgetFlight.onLauncherReturning()
+        if (!isResumed) com.cosmod.launcherglass.xposed.PhotoWidgetMaterial.onHomeReturned()
         holdReturningWallpaper()
         isAppLaunchInProgress = false
         isResumed = true

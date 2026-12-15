@@ -48,6 +48,8 @@ object PrefsHelper {
     @Volatile var colorOnlySmallFolderIcons=false
     @Volatile var optimizeFolderRendering=false
         private set
+    @Volatile var legacyGlassEdge=false
+        internal set
     @Volatile var dockEnabled=false
         private set
     @Volatile var dockSidePadding=SettingsDefaults.integer(SettingsProvider.KEY_DOCK_SIDE_PADDING)
@@ -66,19 +68,8 @@ object PrefsHelper {
         internal set
     @Volatile var folderBlurEnabled: Boolean = SettingsDefaults.boolean(SettingsProvider.KEY_FOLDER_BLUR_ENABLED)
     @Volatile var folderIconsBlurEnabled=true
-    @Volatile var photoWidgetBlur=false
-    @Volatile internal var matchWidgetIconOpacity = false
-    @Volatile internal var widgetKyant:KyantOptics? = null
-        private set
-    @Volatile internal var clockWidget = WidgetGlassOptions(false, SettingsDefaults.integer(SettingsProvider.KEY_CLOCK_WIDGET_OPACITY))
-    @Volatile internal var weatherWidget = WidgetGlassOptions(false, SettingsDefaults.integer(SettingsProvider.KEY_WEATHER_WIDGET_OPACITY))
-    internal val widgetGlassEnabled get() = photoWidgetBlur || clockWidget.enabled || weatherWidget.enabled
-    @Volatile var photoWidgetTint=false
-    @Volatile var photoWidgetWhiteOpaque=false
-    @Volatile var photoWidgetLiquidWidth=40
-    @Volatile var photoWidgetLiquidDistortion=50
-    @Volatile var photoWidgetOpacity=55
-        private set
+    @Volatile internal var widgets = WidgetMaterialSettings.read(android.os.Bundle())
+    internal val widgetGlassEnabled get() = FeaturePolicy.desktop && widgets.enabled
     @Volatile var drawerBlurEnabled: Boolean = SettingsDefaults.boolean(SettingsProvider.KEY_DRAWER_BLUR_ENABLED)
     @Volatile var blurRadius: Int = SettingsDefaults.integer(SettingsProvider.KEY_BLUR_RADIUS)
     @Volatile var blurMode: Int = SettingsDefaults.integer(SettingsProvider.KEY_BLUR_MODE)
@@ -92,6 +83,7 @@ object PrefsHelper {
         blurEnabled && (autoIconBackdrop || blurStyle==SettingsProvider.BLUR_STYLE_CHRISTMAS))
     val backdropEnabled:Boolean get()=(dockEnabled && DockSettings.needsOwnBackdrop) ||
         (folderBlurEnabled && (FolderSettings.needsTransparentBackdrop || FolderSettings.needsOwnBackdrop)) ||
+        widgetGlassEnabled ||
         com.cosmod.launcherglass.util.MaterialMode.needsBackdrop(blurStyle,
             blurEnabled && (FeaturePolicy.icons || folderBlurEnabled || dockEnabled || widgetGlassEnabled))
     val kyantGlass:Boolean get()=blurStyle!=SettingsProvider.BLUR_STYLE_COLOR &&
@@ -273,14 +265,11 @@ object PrefsHelper {
                 else bundle.getBoolean(SettingsProvider.KEY_FOLDER_ICONS_BLUR_ENABLED,true)
             val newDrawerBlurEnabled=FeaturePolicy.drawerStyling && locationBlurEnabled && if(autoAppearance)AutoIconStyle.enabled(bundle,AutoIconStyle.DRAWER)
                 else bundle.getBoolean(SettingsProvider.KEY_DRAWER_BLUR_ENABLED,SettingsDefaults.boolean(SettingsProvider.KEY_DRAWER_BLUR_ENABLED))
-            val newPhotoWidgetBlur=FeaturePolicy.desktop && bundle.getBoolean(SettingsProvider.KEY_PHOTO_WIDGET_BLUR,false)
-            val newClockWidget = WidgetGlassOptions.read(WidgetKind.CLOCK, bundle, FeaturePolicy.desktop)
-            val newWeatherWidget = WidgetGlassOptions.read(WidgetKind.WEATHER, bundle, FeaturePolicy.desktop)
-            val newPhotoWidgetOpacity=bundle.getInt(SettingsProvider.KEY_PHOTO_WIDGET_OPACITY,55).coerceIn(0,100)
-            val newMatchWidgetOpacity=bundle.getBoolean(SettingsProvider.KEY_WIDGET_MATCH_ICON_OPACITY)
-            val newWidgetKyant=WidgetGlassSettings.kyantOverride(bundle)
-            val newPhotoWidgetTint=bundle.getBoolean(SettingsProvider.KEY_PHOTO_WIDGET_TINT,false)
-            val newPhotoWidgetWhiteOpaque=bundle.getBoolean(SettingsProvider.KEY_PHOTO_WIDGET_WHITE_OPAQUE,false)
+            val widgetWallpaperTone = if (WidgetMaterialSettings.followsWallpaper(bundle))
+                com.cosmod.launcherglass.util.IconPalette.wallpaperTone(context) else null
+            val widgetElementsChanged = WidgetElementColors.update(bundle)
+            val rawWidgets = WidgetMaterialSettings.read(bundle, widgetWallpaperTone)
+            val newWidgets = rawWidgets.copy(enabled = FeaturePolicy.desktop && rawWidgets.enabled)
             val developer=bundle.getBoolean(SettingsProvider.KEY_DEVELOPER_MODE,false)
             val newBlurStyle = if(autoAppearance) {
                 val key=com.cosmod.launcherglass.util.AutoIconStyle.MATERIAL
@@ -294,6 +283,8 @@ object PrefsHelper {
                 AutoIconStyle.value(bundle,AutoIconStyle.TRANSPARENCY))
             val newGpuEffects=!developer || bundle.getBoolean(SettingsProvider.KEY_GPU_EFFECTS,true)
             val newLimitClosingBlur=!developer || bundle.getBoolean(SettingsProvider.KEY_LIMIT_CLOSING_BLUR,true)
+            val newLegacyGlassEdge=developer && bundle.getBoolean(SettingsProvider.KEY_LEGACY_GLASS_EDGE,false)
+            val edgeChanged=EdgeLight.update(bundle) || newLegacyGlassEdge!=legacyGlassEdge
             val backendChanged=newGpuEffects!=gpuEffects
             val newSmoothSwipeLead=developer && bundle.getBoolean(SettingsProvider.KEY_SMOOTH_SWIPE_LEAD,false)
             val newGlassFinish = GlassFinish(
@@ -325,13 +316,8 @@ object PrefsHelper {
             val newDockAutoLength=bundle.getBoolean(SettingsProvider.KEY_DOCK_AUTO_LENGTH,SettingsDefaults.boolean(SettingsProvider.KEY_DOCK_AUTO_LENGTH))
             val dockChanged=newDockY!=dockBlurY || newDockHeight!=dockBlurHeight || newDockEnabled!=dockEnabled || newDockSide!=dockSidePadding || newDockVertical!=dockVerticalPadding || newDockRadius!=dockRadius ||
                 newDockAutoLength!=dockAutoLength
-            val newPhotoWidgetWidth=bundle.getInt(SettingsProvider.KEY_PHOTO_WIDGET_LIQUID_WIDTH,SettingsDefaults.integer(SettingsProvider.KEY_PHOTO_WIDGET_LIQUID_WIDTH)).coerceIn(0,100)
-            val newPhotoWidgetDistortion=bundle.getInt(SettingsProvider.KEY_PHOTO_WIDGET_LIQUID_DISTORTION,50).coerceIn(0,300)
-            val widgetChanged=newPhotoWidgetBlur!=photoWidgetBlur || newPhotoWidgetOpacity!=photoWidgetOpacity || newPhotoWidgetTint!=photoWidgetTint ||
-                newPhotoWidgetWhiteOpaque!=photoWidgetWhiteOpaque ||
-                newPhotoWidgetWidth!=photoWidgetLiquidWidth || newPhotoWidgetDistortion!=photoWidgetLiquidDistortion ||
-                newClockWidget != clockWidget || newWeatherWidget != weatherWidget || newMatchWidgetOpacity != matchWidgetIconOpacity ||
-                newWidgetKyant != widgetKyant
+            val widgetChanged = newWidgets != widgets || widgetElementsChanged
+            val widgetBackdropChanged = newWidgets.backdropChanged(widgets)
             val newBlurRadius = if(newBlurStyle==SettingsProvider.BLUR_STYLE_CHRISTMAS)newChristmas.blurRadius
                 else if(autoAppearance)AutoIconStyle.blurRadius(bundle) else if (bundle.getBoolean(SettingsProvider.KEY_BLUR_RADIUS_ENABLED,true))
                 bundle.getInt(SettingsProvider.KEY_BLUR_RADIUS, SettingsDefaults.integer(SettingsProvider.KEY_BLUR_RADIUS)).coerceIn(0,50) else 0
@@ -418,7 +404,7 @@ object PrefsHelper {
             }
             val folderEnabledChanged=newFolderBlurEnabled!=folderBlurEnabled
             val snowChanged = newIconSnow !== iconSnow
-            val materialChanged=christmasChanged || finishChanged || backendChanged || newBgOpacity!=bgOpacity || newBlurEnabled!=blurEnabled || newBlurRadius!=blurRadius ||
+            val materialChanged=christmasChanged || finishChanged || backendChanged || edgeChanged || newBgOpacity!=bgOpacity || newBlurEnabled!=blurEnabled || newBlurRadius!=blurRadius ||
                 newAutoIconBackdrop!=autoIconBackdrop ||
                 newFolderBlurEnabled!=folderBlurEnabled || newFolderIconsBlurEnabled!=folderIconsBlurEnabled || newDrawerBlurEnabled!=drawerBlurEnabled ||
                 newIconStroke != iconStroke || newStrokeOpacity != strokeOpacity ||
@@ -441,6 +427,7 @@ object PrefsHelper {
             iconSnow=newIconSnow
             if (snowChanged && newIconSnow == null) WeatherSnow.stop()
             limitClosingBlur=newLimitClosingBlur
+            legacyGlassEdge=newLegacyGlassEdge
             sceneDragBackdrop=developer && bundle.getBoolean(SettingsProvider.KEY_SCENE_DRAG_BACKDROP,false)
             staticAnimationBlur=bundle.getBoolean(SettingsProvider.KEY_STATIC_ANIMATION_BLUR,false)
             GlassLogger.enabled=bundle.getBoolean(SettingsProvider.KEY_MODULE_LOGGING,SettingsDefaults.boolean(SettingsProvider.KEY_MODULE_LOGGING))
@@ -469,12 +456,7 @@ object PrefsHelper {
             folderBlurEnabled = newFolderBlurEnabled
             folderIconsBlurEnabled=newFolderIconsBlurEnabled
             drawerBlurEnabled = newDrawerBlurEnabled
-            photoWidgetBlur=newPhotoWidgetBlur;photoWidgetOpacity=newPhotoWidgetOpacity;photoWidgetTint=newPhotoWidgetTint
-            photoWidgetWhiteOpaque=newPhotoWidgetWhiteOpaque
-            matchWidgetIconOpacity=newMatchWidgetOpacity
-            widgetKyant=newWidgetKyant
-            clockWidget = newClockWidget; weatherWidget = newWeatherWidget
-            photoWidgetLiquidWidth=newPhotoWidgetWidth;photoWidgetLiquidDistortion=newPhotoWidgetDistortion
+            widgets = newWidgets
             blurRadius = newBlurRadius
             blurMode = newBlurMode
             blurStyle = newBlurStyle
@@ -501,7 +483,8 @@ object PrefsHelper {
             if(radiusChanged || blurStyleChanged || qualityChanged || vibrancyChanged || backendChanged ||
                 newGlassFinish.transparency!=oldBlurTransparency || shadowToneChanged ||
                 folderChanged || (folderEnabledChanged && (FolderSettings.own || FolderSettings.needsTransparentBackdrop)) ||
-                dockSettingsChanged || (DockSettings.hasOwnAppearance && newDockEnabled!=wasDockEnabled))WallpaperHelper.invalidate()
+                dockSettingsChanged || (DockSettings.hasOwnAppearance && newDockEnabled!=wasDockEnabled) ||
+                widgetBackdropChanged)WallpaperHelper.invalidate()
             WallpaperHelper.onProcessingSettingsChanged()
 
             // Publish all new values before invalidating recorded materials.

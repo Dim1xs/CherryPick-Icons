@@ -1,12 +1,15 @@
 # Изменения
 
-## v0.3.4
+## v0.3.11
 
 ### Русский
 
 - Новый COUI на базе CPI-KBE-S от Kostubet. Переработаны «Главная», «Твики» и «О приложении». Добавлены поиск по твикам, три темы, выбор языка и инструкция для своих переводов. [Kostubet Topics](https://t.me/KostubetTopics)
 - В Icons появились закреплённые вкладки «Дизайн», «Размытие» и «Другое». Вернулись настройки дизайна и исправлена прокрутка поверх ползунков.
 - Добавлен режим Off для иконок и отдельный выбор оформления для списка приложений.
+- Новая база виджетов из [OFlow](https://github.com/Kostubet/OFlow): стекло, тонировка текста и элементов, режим оформления для каждого виджета, Christmas и поддержка карточек ColorOS 16/17. Убраны лаги при листании, открытии приложений и долгом нажатии.
+- Новая окантовка из OFlow: краевое освещение с настройкой силы, направления, ширины, мягкости и длины блика и отдельный чёрный контур для иконок, папок, виджетов и дока. Прежняя окантовка осталась в настройках разработчика.
+- Перерисованы иконки раздела «Рабочий стол» и обновлена карточка на главной. Исправлен цвет текста кнопок в тёмной теме, снег интерфейса по умолчанию выключен.
 - Сокращена повторная отрисовка интерфейса. Подготовка миниатюр папок перенесена в фон.
 
 При включённых цветных точках уведомлений в ONextBox рабочий стол может дёргаться при перелистывании.
@@ -16,6 +19,9 @@
 - New COUI interface based on Kostubet's CPI-KBE-S. Redesigned Home, Tweaks, and About, with tweak search, three themes, a language picker, and a translation guide. [Kostubet Topics](https://t.me/KostubetTopics)
 - Icons now has pinned Design, Blur, and Other tabs. Icon design controls are back, and vertical scrolling works over sliders.
 - Added an Off mode for icons and a separate app drawer styling selector.
+- New widget engine from [OFlow](https://github.com/Kostubet/OFlow): glass, text and element tinting, per-widget styling mode, Christmas, and ColorOS 16/17 card support. Fixed lag when swiping, opening apps, and long-pressing widgets.
+- New edge from OFlow: edge lighting with adjustable strength, direction, width, softness, and highlight length, plus a separate black outline for icons, folders, widgets, and the dock. The previous edge is still available in Developer settings.
+- Redrawn Desktop section icons and refreshed the Home card. Fixed button text contrast in the dark theme; interface snow is now off by default.
 - Reduced redundant UI rendering and moved folder thumbnail preparation off the main thread.
 
 Home screen scrolling may stutter when Colorful notification dots are enabled in ONextBox.

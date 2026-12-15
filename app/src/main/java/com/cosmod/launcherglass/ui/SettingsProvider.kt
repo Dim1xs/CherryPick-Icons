@@ -189,19 +189,22 @@ class SettingsProvider : ContentProvider() {
                         bundle.putBoolean(key,prefs.getBoolean(key,SettingsDefaults.inheritedGlassBoolean(prefs,scope,base)))
                     }
                 }
-                bundle.putBoolean(KEY_PHOTO_WIDGET_BLUR,prefs.getBoolean(KEY_PHOTO_WIDGET_BLUR,false))
-                for (kind in listOf(com.cosmod.launcherglass.xposed.WidgetKind.CLOCK, com.cosmod.launcherglass.xposed.WidgetKind.WEATHER)) {
-                    val enabled = requireNotNull(kind.switchKey)
-                    val opacity = requireNotNull(kind.opacityKey)
-                    bundle.putBoolean(enabled, prefs.getBoolean(enabled, prefs.getBoolean(KEY_PHOTO_WIDGET_BLUR, false)))
-                    bundle.putInt(opacity, prefs.getInt(opacity, SettingsDefaults.integer(opacity)).coerceIn(0, 100))
+                for ((key, default) in WidgetSettings.booleans) {
+                    bundle.putBoolean(key, prefs.getBoolean(key, default))
                 }
-                bundle.putBoolean(KEY_PHOTO_WIDGET_TINT,prefs.getBoolean(KEY_PHOTO_WIDGET_TINT,false))
-                bundle.putBoolean(KEY_PHOTO_WIDGET_WHITE_OPAQUE,prefs.getBoolean(KEY_PHOTO_WIDGET_WHITE_OPAQUE,false))
-                bundle.putInt(KEY_PHOTO_WIDGET_LIQUID_WIDTH,prefs.getInt(KEY_PHOTO_WIDGET_LIQUID_WIDTH,SettingsDefaults.integer(KEY_PHOTO_WIDGET_LIQUID_WIDTH)))
-                bundle.putInt(KEY_PHOTO_WIDGET_LIQUID_DISTORTION,prefs.getInt(KEY_PHOTO_WIDGET_LIQUID_DISTORTION,SettingsDefaults.integer(KEY_PHOTO_WIDGET_LIQUID_DISTORTION)))
+                for ((key, default) in WidgetSettings.integers) {
+                    val value = prefs.getInt(key, default)
+                    bundle.putInt(key, WidgetSettings.range(key)?.let(value::coerceIn) ?: value)
+                }
+                bundle.putBoolean(KEY_LEGACY_GLASS_EDGE, prefs.getBoolean(KEY_LEGACY_GLASS_EDGE, false))
+                for ((key, default) in EdgeSettings.booleans) {
+                    bundle.putBoolean(key, prefs.getBoolean(key, default))
+                }
+                for ((key, default) in EdgeSettings.integers) {
+                    val value = prefs.getInt(key, default)
+                    bundle.putInt(key, EdgeSettings.range(key)?.let(value::coerceIn) ?: value)
+                }
                 bundle.putBoolean(KEY_FOLDER_ICONS_BLUR_ENABLED,prefs.getBoolean(KEY_FOLDER_ICONS_BLUR_ENABLED,true))
-                bundle.putInt(KEY_PHOTO_WIDGET_OPACITY,prefs.getInt(KEY_PHOTO_WIDGET_OPACITY,55))
                 bundle.putBoolean(KEY_DEVELOPER_MODE,prefs.getBoolean(KEY_DEVELOPER_MODE,SettingsDefaults.boolean(KEY_DEVELOPER_MODE)))
                 bundle.putBoolean(KEY_AUTO_EDGE_HIGHLIGHT,prefs.getBoolean(KEY_AUTO_EDGE_HIGHLIGHT,SettingsDefaults.boolean(KEY_AUTO_EDGE_HIGHLIGHT)))
                 bundle.putBoolean(KEY_HAZE_ENABLED,prefs.getBoolean(KEY_HAZE_ENABLED,false))
@@ -220,7 +223,6 @@ class SettingsProvider : ContentProvider() {
                     prefs.getBoolean(KEY_DOCK_AUTO_APPEARANCE,SettingsDefaults.boolean(KEY_DOCK_AUTO_APPEARANCE)))
                 bundle.putBoolean(KEY_AUTO_FOLDER_TINT,prefs.getBoolean(KEY_AUTO_FOLDER_TINT,false))
                 bundle.putBoolean(KEY_CUSTOM_FOLDER_TRANSPARENT,prefs.getBoolean(KEY_CUSTOM_FOLDER_TRANSPARENT,false))
-                bundle.putBoolean(KEY_WIDGET_MATCH_ICON_OPACITY,prefs.getBoolean(KEY_WIDGET_MATCH_ICON_OPACITY,false))
                 bundle.putBoolean(CustomIconTone.ENABLED,prefs.getBoolean(CustomIconTone.ENABLED,false))
                 for(key in CustomIconTone.glyphKeys + CustomIconTone.BACKDROP_BRIGHTNESS)
                     bundle.putInt(key,prefs.getInt(key,SettingsDefaults.integer(key)))
@@ -323,17 +325,26 @@ class SettingsProvider : ContentProvider() {
                         }
                         for(base in scope.booleans){val key=scope.key(base);if(b.containsKey(key))editor.putBoolean(key,b.getBoolean(key))}
                     }
-                    if(b.containsKey(KEY_PHOTO_WIDGET_BLUR))editor.putBoolean(KEY_PHOTO_WIDGET_BLUR,b.getBoolean(KEY_PHOTO_WIDGET_BLUR))
-                    for (key in listOf(KEY_CLOCK_WIDGET_GLASS, KEY_WEATHER_WIDGET_GLASS))
+                    for (key in WidgetSettings.booleans.keys) {
                         if (b.containsKey(key)) editor.putBoolean(key, b.getBoolean(key))
-                    for (key in listOf(KEY_CLOCK_WIDGET_OPACITY, KEY_WEATHER_WIDGET_OPACITY))
-                        if (b.containsKey(key)) editor.putInt(key, b.getInt(key).coerceIn(0, 100))
-                    if(b.containsKey(KEY_PHOTO_WIDGET_TINT))editor.putBoolean(KEY_PHOTO_WIDGET_TINT,b.getBoolean(KEY_PHOTO_WIDGET_TINT))
-                    if(b.containsKey(KEY_PHOTO_WIDGET_WHITE_OPAQUE))editor.putBoolean(KEY_PHOTO_WIDGET_WHITE_OPAQUE,b.getBoolean(KEY_PHOTO_WIDGET_WHITE_OPAQUE))
-                    if(b.containsKey(KEY_PHOTO_WIDGET_LIQUID_WIDTH))editor.putInt(KEY_PHOTO_WIDGET_LIQUID_WIDTH,b.getInt(KEY_PHOTO_WIDGET_LIQUID_WIDTH).coerceIn(0,100))
-                    if(b.containsKey(KEY_PHOTO_WIDGET_LIQUID_DISTORTION))editor.putInt(KEY_PHOTO_WIDGET_LIQUID_DISTORTION,b.getInt(KEY_PHOTO_WIDGET_LIQUID_DISTORTION).coerceIn(0,300))
+                    }
+                    for (key in WidgetSettings.integers.keys) {
+                        if (b.containsKey(key)) {
+                            val value = b.getInt(key)
+                            editor.putInt(key, WidgetSettings.range(key)?.let(value::coerceIn) ?: value)
+                        }
+                    }
+                    if (b.containsKey(KEY_LEGACY_GLASS_EDGE)) editor.putBoolean(KEY_LEGACY_GLASS_EDGE, b.getBoolean(KEY_LEGACY_GLASS_EDGE))
+                    for (key in EdgeSettings.booleans.keys) {
+                        if (b.containsKey(key)) editor.putBoolean(key, b.getBoolean(key))
+                    }
+                    for (key in EdgeSettings.integers.keys) {
+                        if (b.containsKey(key)) {
+                            val value = b.getInt(key)
+                            editor.putInt(key, EdgeSettings.range(key)?.let(value::coerceIn) ?: value)
+                        }
+                    }
                     if(b.containsKey(KEY_FOLDER_ICONS_BLUR_ENABLED))editor.putBoolean(KEY_FOLDER_ICONS_BLUR_ENABLED,b.getBoolean(KEY_FOLDER_ICONS_BLUR_ENABLED))
-                    if(b.containsKey(KEY_PHOTO_WIDGET_OPACITY))editor.putInt(KEY_PHOTO_WIDGET_OPACITY,b.getInt(KEY_PHOTO_WIDGET_OPACITY).coerceIn(0,100))
                     if(b.containsKey(KEY_DEVELOPER_MODE))editor.putBoolean(KEY_DEVELOPER_MODE,b.getBoolean(KEY_DEVELOPER_MODE))
                     if(b.containsKey(KEY_AUTO_EDGE_HIGHLIGHT))editor.putBoolean(KEY_AUTO_EDGE_HIGHLIGHT,b.getBoolean(KEY_AUTO_EDGE_HIGHLIGHT))
                     if(b.containsKey(KEY_HAZE_ENABLED))editor.putBoolean(KEY_HAZE_ENABLED,b.getBoolean(KEY_HAZE_ENABLED))
@@ -350,7 +361,7 @@ class SettingsProvider : ContentProvider() {
                     if(b.containsKey(KEY_DOCK_AUTO_LENGTH))editor.putBoolean(KEY_DOCK_AUTO_LENGTH,b.getBoolean(KEY_DOCK_AUTO_LENGTH))
                     if(b.containsKey(KEY_DOCK_AUTO_APPEARANCE))editor.putBoolean(KEY_DOCK_AUTO_APPEARANCE,b.getBoolean(KEY_DOCK_AUTO_APPEARANCE))
                     if(b.containsKey(KEY_AUTO_FOLDER_TINT))editor.putBoolean(KEY_AUTO_FOLDER_TINT,b.getBoolean(KEY_AUTO_FOLDER_TINT))
-                    for(key in listOf(KEY_CUSTOM_FOLDER_TRANSPARENT,KEY_WIDGET_MATCH_ICON_OPACITY,CustomIconTone.ENABLED))
+                    for(key in listOf(KEY_CUSTOM_FOLDER_TRANSPARENT,CustomIconTone.ENABLED))
                         if(b.containsKey(key))editor.putBoolean(key,b.getBoolean(key))
                     for(key in CustomIconTone.glyphKeys + CustomIconTone.BACKDROP_BRIGHTNESS)
                         if(b.containsKey(key))editor.putInt(key,b.getInt(key).coerceIn(0,if(key==CustomIconTone.HUE)360 else 100))
@@ -501,15 +512,20 @@ class SettingsProvider : ContentProvider() {
         const val KEY_LIMIT_CLOSING_BLUR = "limit_closing_blur_fps"
         /** Developer: event-driven dock refresh and frame-aligned material sampling. */
         const val KEY_BLUR_TONE_ENABLED = "blur_tone_enabled"
+        const val KEY_PHOTO_WIDGET_MATERIAL = "photo_widget_material"
+        const val KEY_PHOTO_WIDGET_STYLE = "photo_widget_style"
+        const val KEY_PHOTO_WIDGET_CORNER = "photo_widget_corner"
+        const val KEY_PHOTO_WIDGET_SHADE = "photo_widget_shade"
+        const val KEY_PHOTO_WIDGET_GLOW = "photo_widget_glow"
+        const val KEY_PHOTO_WIDGET_RIM = "photo_widget_rim"
         const val KEY_PHOTO_WIDGET_BLUR = "photo_widget_blur"
-        const val KEY_CLOCK_WIDGET_GLASS = "clock_widget_glass"
-        const val KEY_WEATHER_WIDGET_GLASS = "weather_widget_glass"
         const val KEY_SMOOTH_SWIPE_LEAD = "experimental_smooth_swipe_lead"
         const val KEY_SWIPE_LEAD = "swipe_blur_lead"
         const val KEY_DISABLE_EDGE_OPTIMIZATION = "disable_edge_optimization"
         const val KEY_OPTIMIZE_MINI_ICONS = "optimize_folder_mini_icons"
         const val KEY_COLOR_ONLY_SMALL_FOLDER_ICONS = "color_only_small_folder_icons"
         const val KEY_OPTIMIZE_FOLDER_RENDERING = "optimize_folder_rendering"
+        const val KEY_LEGACY_GLASS_EDGE = "legacy_glass_edge"
         /** Glass dock behind the hotseat icons. Paddings and radius: % of the icon size. */
         const val KEY_DOCK_ENABLED = "dock_enabled"
         const val KEY_DOCK_SIDE_PADDING = "dock_side_padding"
@@ -522,20 +538,16 @@ class SettingsProvider : ContentProvider() {
         const val KEY_DOCK_AUTO_APPEARANCE = "dock_auto_appearance"
         const val KEY_AUTO_FOLDER_TINT = "auto_folder_tint"
         const val KEY_CUSTOM_FOLDER_TRANSPARENT = "custom_folder_transparent"
-        const val KEY_WIDGET_MATCH_ICON_OPACITY = "widget_match_icon_opacity"
         const val DOCK_PADDING_MAX = 150
         /** Experimental (developer mode): transparency (0..100 %) of the tint over icons that are a full picture without a plate. */
         const val KEY_ARTWORK_TRANSPARENCY = "artwork_transparency"
         /** Local UI preference of the settings app; never sent to the launcher or exported in presets. */
         const val KEY_LEGACY_INTERFACE = "ui_legacy_interface"
         const val KEY_PHOTO_WIDGET_TINT = "photo_widget_tint"
-        const val KEY_PHOTO_WIDGET_WHITE_OPAQUE = "photo_widget_white_opaque"
         const val KEY_PHOTO_WIDGET_LIQUID_WIDTH = "photo_widget_liquid_width"
         const val KEY_PHOTO_WIDGET_LIQUID_DISTORTION = "photo_widget_liquid_distortion"
         const val KEY_FOLDER_ICONS_BLUR_ENABLED = "folder_icons_blur_enabled"
         const val KEY_PHOTO_WIDGET_OPACITY = "photo_widget_opacity"
-        const val KEY_CLOCK_WIDGET_OPACITY = "clock_widget_opacity"
-        const val KEY_WEATHER_WIDGET_OPACITY = "weather_widget_opacity"
         const val KEY_BLUR_VIBRANCY = "blur_vibrancy"
         const val KEY_BLUR_SATURATION = "blur_saturation"
         const val KEY_BLUR_LIGHTENING = "blur_lightening"

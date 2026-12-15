@@ -81,6 +81,8 @@ internal object SettingsTransfer {
         val base = ScopedSettingsKeys.baseOf(key) ?: key
         com.cosmod.launcherglass.util.DesktopSizing.ranges[base]?.let {return it.first.toLong()..it.last.toLong()}
         SettingsProvider.APP_ANIMATION_RANGES[base]?.let {return it.first.toLong()..it.last.toLong()}
+        WidgetSettings.range(base)?.let { return it.first.toLong()..it.last.toLong() }
+        EdgeSettings.range(base)?.let { return it.first.toLong()..it.last.toLong() }
         if(base in kyantOpticsKeys)return 0L..kyantMaximum(base).toLong()
         return when (base) {
             SettingsProvider.KEY_ICON_COLOR_THEME -> 0L..2L
@@ -104,7 +106,7 @@ internal object SettingsTransfer {
     fun apply(prefs: SharedPreferences, values: Map<String, Any>) {
         val editor = prefs.edit()
         val tone = com.cosmod.launcherglass.util.CustomIconTone
-        val migrated = SettingsDefaults.migrateWidgetSwitches(values).let {
+        val migrated = values.let {
             if (tone.ENABLED !in it && tone.glyphKeys.any(it::containsKey)) it + (tone.ENABLED to true) else it
         }.let { it + UnifiedIconSettings.migrate(it) }
         // Complete replacement of portable settings; retain local state and migration markers.

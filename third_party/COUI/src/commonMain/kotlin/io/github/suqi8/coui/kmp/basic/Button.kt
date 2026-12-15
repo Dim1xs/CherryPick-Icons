@@ -735,7 +735,7 @@ object ButtonDefaults {
     fun textButtonColorsBorderless(
         color: Color = Color.Transparent,
         disabledColor: Color = Color.Transparent,
-        textColor: Color = COUITheme.colorScheme.primary,
+        textColor: Color = COUITheme.colorScheme.labelTheme,
         disabledTextColor: Color = COUITheme.colorScheme.disable,
     ): TextButtonColors = remember(color, disabledColor, textColor, disabledTextColor) {
         TextButtonColors(

@@ -58,4 +58,13 @@
     <string name="ui_developer_logo_color">Свой цвет логотипа</string>
     <string name="ui_photo_widget_white_opaque">Сохранять непрозрачность белого</string>
     <string name="ui_photo_widget_white_opaque_hint">Светлые участки остаются видимыми. Сквозь тёмные видно стекло.</string>
+    <string name="ui_widget_mode">Оформление виджетов</string>
+    <string name="ui_widget_mode_off_hint">Виджеты сохраняют стандартный вид лаунчера.</string>
+    <string name="ui_widget_mode_match_global">Как глобально</string>
+    <string name="ui_widget_mode_match">Как у иконок</string>
+    <string name="ui_widget_mode_match_hint">Виджеты используют стекло и непрозрачность иконок.</string>
+    <string name="ui_widget_mode_transparent">Прозрачное</string>
+    <string name="ui_widget_mode_transparent_hint">Чистое прозрачное стекло без оттенка иконок.</string>
+    <string name="ui_widget_mode_custom">Свои настройки</string>
+    <string name="ui_widget_mode_custom_hint">Использует свои настройки из вкладок Дизайн, Размытие и Другое.</string>
 </resources>

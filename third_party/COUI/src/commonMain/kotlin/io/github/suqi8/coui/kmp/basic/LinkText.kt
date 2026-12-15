@@ -111,7 +111,7 @@ object LinkTextDefaults {
      */
     @Composable
     fun linkTextColors(
-        color: Color = COUITheme.colorScheme.primary,
+        color: Color = COUITheme.colorScheme.link,
         pressedColor: Color = color.copy(alpha = color.alpha * PRESSED_ALPHA),
         disabledColor: Color = COUITheme.colorScheme.outline,
     ): LinkTextColors = remember(color, pressedColor, disabledColor) {

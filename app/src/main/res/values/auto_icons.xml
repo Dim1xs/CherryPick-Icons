@@ -59,4 +59,13 @@
     <string name="ui_developer_logo_color">Override icon logo color</string>
     <string name="ui_photo_widget_white_opaque">Keep white opaque</string>
     <string name="ui_photo_widget_white_opaque_hint">Light areas stay visible. Dark areas show the glass underneath.</string>
+    <string name="ui_widget_mode">Widget appearance</string>
+    <string name="ui_widget_mode_off_hint">Widgets keep their stock launcher appearance.</string>
+    <string name="ui_widget_mode_match_global">Match global</string>
+    <string name="ui_widget_mode_match">Match icons</string>
+    <string name="ui_widget_mode_match_hint">Widgets use the active icon glass and opacity.</string>
+    <string name="ui_widget_mode_transparent">Transparent</string>
+    <string name="ui_widget_mode_transparent_hint">Clear translucent glass without icon tinting.</string>
+    <string name="ui_widget_mode_custom">Custom settings</string>
+    <string name="ui_widget_mode_custom_hint">Uses the custom settings configured in the Design, Blur and Other tabs.</string>
 </resources>

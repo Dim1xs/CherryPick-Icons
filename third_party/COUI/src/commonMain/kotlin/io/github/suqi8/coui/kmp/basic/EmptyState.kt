@@ -270,7 +270,7 @@ object EmptyStateDefaults {
     fun emptyStateColors(
         titleColor: Color = COUITheme.colorScheme.labelPrimary,
         subtitleColor: Color = COUITheme.colorScheme.labelSecondary,
-        actionColor: Color = COUITheme.colorScheme.primary,
+        actionColor: Color = COUITheme.colorScheme.labelTheme,
     ): EmptyStateColors = remember(titleColor, subtitleColor, actionColor) {
         EmptyStateColors(
             titleColor = titleColor,

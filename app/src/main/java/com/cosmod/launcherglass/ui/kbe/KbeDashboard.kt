@@ -1,7 +1,16 @@
 // Adapted from CPI-KBE-S 2.3 Screens.kt. Rows use CherryPick's routes and data.
 package com.cosmod.launcherglass.ui.kbe
 
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.Canvas as AndroidCanvas
+import android.graphics.Paint as AndroidPaint
+import android.graphics.Path as AndroidPath
+import android.graphics.PorterDuff
+import android.graphics.PorterDuffXfermode
+import android.graphics.RectF as AndroidRectF
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
@@ -31,9 +40,14 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
@@ -99,7 +113,7 @@ private val mainFeatures = listOf(
     Feature(SettingsScreen.BEHAVIOR, R.string.ui_group_misc, R.string.ui_tile_other_detail, R.drawable.ic_section_controls),
 )
 private val allFeatures = mainFeatures + listOf(
-    Feature(SettingsScreen.APP_ICONS, R.string.ui_desktop_app_icons, R.string.ui_desktop_app_icons_hint, R.drawable.ic_section_icons),
+    Feature(SettingsScreen.APP_ICONS, R.string.ui_desktop_app_icons, R.string.ui_desktop_app_icons_hint, R.drawable.ic_module_app_icons),
     Feature(SettingsScreen.DOCK, R.string.ui_nav_dock, R.string.ui_tile_desktop_detail, R.drawable.ic_module_dock),
     Feature(SettingsScreen.FOLDERS, R.string.ui_nav_folders, R.string.ui_tile_desktop_detail, R.drawable.ic_module_folder),
     Feature(SettingsScreen.WIDGETS, R.string.ui_widgets, R.string.ui_tile_desktop_detail, R.drawable.ic_section_widgets),
@@ -428,11 +442,41 @@ private fun LazyListScope.aboutItems(
 
 @Composable
 private fun Banner(onMelody: () -> Unit) {
+    val context = LocalContext.current
+    val density = LocalDensity.current
     val picture = if (LocalCouiBlurEnabled.current && isRuntimeShaderSupported()) rememberLayerBackdrop() else null
     val material = rememberMaterialBackdropProvider(picture)
     val materialColors = rememberSettingsColorScheme(dark = true)
     val interaction = remember { MutableInteractionSource() }
     val label = stringResource(R.string.ui_tweaks_banner_melody)
+    val tilePx = with(density) { 40.dp.roundToPx().coerceAtLeast(48) }
+    val tileBitmap: ImageBitmap = remember(context, tilePx) {
+        val raw = BitmapFactory.decodeResource(context.resources, R.drawable.ic_launcher_artwork)
+        val scaled = Bitmap.createScaledBitmap(raw, tilePx, tilePx, true)
+        if (scaled !== raw) raw.recycle()
+        val out = Bitmap.createBitmap(tilePx, tilePx, Bitmap.Config.ARGB_8888)
+        val canvas = AndroidCanvas(out)
+        val paint = AndroidPaint(AndroidPaint.ANTI_ALIAS_FLAG)
+        val r = tilePx * 0.25f
+        val path = AndroidPath().apply {
+            addRoundRect(AndroidRectF(0f, 0f, tilePx.toFloat(), tilePx.toFloat()), r, r, AndroidPath.Direction.CW)
+        }
+        canvas.drawPath(path, paint)
+        paint.xfermode = PorterDuffXfermode(PorterDuff.Mode.SRC_IN)
+        canvas.drawBitmap(scaled, 0f, 0f, paint)
+        if (scaled !== out) scaled.recycle()
+        out.asImageBitmap()
+    }
+    val scrollTransition = rememberInfiniteTransition(label = "banner_icon_lines")
+    val scrollProgress by scrollTransition.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 7000, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart,
+        ),
+        label = "banner_icon_scroll",
+    )
     BoxWithConstraints(
         Modifier.fillMaxWidth().heightIn(min = 164.dp).snowEdge(SnowEdge.Card).clip(SquircleShape(28.dp))
             .combinedClickable(onClick = {}, onLongClick = onMelody,
@@ -452,12 +496,42 @@ private fun Banner(onMelody: () -> Unit) {
             val glow = Brush.radialGradient(
                 listOf(Color(0x88e27b9d), Color.Transparent), glowCenter, size.height * .85f,
             )
-            val rim = Stroke(width = 1.dp.toPx())
+            val scrim = Brush.horizontalGradient(
+                if (rtl) listOf(Color.Transparent, Color(0x4425131e), Color(0x9925131e))
+                else listOf(Color(0x9925131e), Color(0x4425131e), Color.Transparent),
+            )
+            val iconPx = 40.dp.roundToPx()
+            val stepPx = 54.dp.toPx()
+            val diag = kotlin.math.hypot(size.width.toDouble(), size.height.toDouble()).toFloat()
+            val halfSpan = diag * 0.7f
+            val rowCount = kotlin.math.ceil(halfSpan / stepPx).toInt() + 1
+            val stepInt = kotlin.math.round(stepPx).toInt().coerceAtLeast(1)
+            val boxCenter = Offset(size.width * 0.5f, size.height * 0.5f)
+            val startColX = (boxCenter.x - halfSpan).toInt() - stepInt
+            val endColX = (boxCenter.x + halfSpan).toInt() + stepInt
             onDrawBehind {
                 drawRect(base)
                 drawRect(glow)
-                drawCircle(Color(0x30ffd6e5), size.height * .38f, glowCenter, style = rim)
-                drawCircle(Color(0x1fffd6e5), size.height * .49f, glowCenter, style = rim)
+                rotate(degrees = 65f, pivot = center) {
+                    for (row in -rowCount..rowCount) {
+                        val y = (center.y + row * stepPx - iconPx * 0.5f).toInt()
+                        val dir = if (row % 2 == 0) 1f else -1f
+                        val shift = ((scrollProgress * dir + 1f) % 1f) * stepInt
+                        translate(left = shift, top = 0f) {
+                            var colX = startColX
+                            while (colX <= endColX) {
+                                drawImage(
+                                    image = tileBitmap,
+                                    dstOffset = IntOffset(colX, y),
+                                    dstSize = IntSize(iconPx, iconPx),
+                                    alpha = 0.16f,
+                                )
+                                colX += stepInt
+                            }
+                        }
+                    }
+                }
+                drawRect(scrim)
             }
         })
         Row(

@@ -21,6 +21,7 @@ internal object WallpaperProfiles {
         SettingsProvider.KEY_LIMIT_CLOSING_BLUR,
         SettingsProvider.KEY_DISABLE_EDGE_OPTIMIZATION,SettingsProvider.KEY_OPTIMIZE_MINI_ICONS,
         SettingsProvider.KEY_COLOR_ONLY_SMALL_FOLDER_ICONS,SettingsProvider.KEY_OPTIMIZE_FOLDER_RENDERING,
+        SettingsProvider.KEY_LEGACY_GLASS_EDGE,
         SettingsProvider.KEY_SWIPE_LEAD,
         SettingsProvider.KEY_SMOOTH_SWIPE_LEAD)+
         SettingsProvider.APP_ANIMATION_SWITCHES+SettingsProvider.APP_ANIMATION_RANGES.keys+
@@ -73,8 +74,8 @@ internal object WallpaperProfiles {
         return db.getString("label:$id",id)
     }
     fun count(context:Context)=store(context).all.keys.count {it.startsWith("profile:")}
-    private fun readAppearance(json: JSONObject): Map<String, Any> = SettingsDefaults.migrateWidgetSwitches(
-        keys.mapNotNull { key -> json.opt(key)?.takeIf { it is Int || it is Boolean }?.let { key to it } }.toMap())
-        .let { it+UnifiedIconSettings.migrate(it) }
+    private fun readAppearance(json: JSONObject): Map<String, Any> =
+        keys.mapNotNull { key -> json.opt(key)?.takeIf { it is Int || it is Boolean }?.let { key to it } }.toMap()
+            .let { it+UnifiedIconSettings.migrate(it) }
 
 }

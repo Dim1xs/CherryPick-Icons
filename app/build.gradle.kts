@@ -11,8 +11,8 @@ android {
         applicationId = "com.cosmod.launcherglass"
         minSdk = 31
         targetSdk = 35
-        versionCode = 602
-        versionName = "0.3.4"
+        versionCode = 609
+        versionName = "0.3.11"
         buildConfigField("boolean", "STARTUP_DIAGNOSTICS", "false")
     }
 
@@ -83,4 +83,27 @@ dependencies {
     implementation("androidx.navigationevent:navigationevent-compose:1.1.2")
     implementation("com.google.android.material:material:1.12.0")
     implementation(project(":coui"))
+}
+
+val releaseOutputDir = rootProject.layout.projectDirectory.dir("releases")
+
+val exportReleaseApk = tasks.register<Copy>("exportReleaseApk") {
+    val vName = android.defaultConfig.versionName ?: "0.0.0"
+    from(layout.buildDirectory.file("outputs/apk/release/app-release.apk"))
+    into(releaseOutputDir)
+    rename { "CherryPick_Icons_v${vName}.apk" }
+}
+
+val exportDiagnosticApk = tasks.register<Copy>("exportDiagnosticApk") {
+    val vName = android.defaultConfig.versionName ?: "0.0.0"
+    from(layout.buildDirectory.file("outputs/apk/diagnostic/app-diagnostic.apk"))
+    into(releaseOutputDir)
+    rename { "CherryPick_Icons_v${vName}-diagnostic.apk" }
+}
+
+tasks.matching { it.name == "assembleRelease" }.configureEach {
+    finalizedBy(exportReleaseApk)
+}
+tasks.matching { it.name == "assembleDiagnostic" }.configureEach {
+    finalizedBy(exportDiagnosticApk)
 }

@@ -327,4 +327,18 @@
     <string name="ui_dashboard_build">Build</string>
     <string name="ui_language_system">System default</string>
     <string name="ui_color_scheme">Color scheme</string>
+    <string name="edge_title">Edge lighting</string>
+    <string name="edge_strength">Strength</string>
+    <string name="edge_width">Edge width</string>
+    <string name="ui_edge_softness">Edge softness</string>
+    <string name="ui_edge_spread">Highlight length</string>
+    <string name="ui_edge_direction">Light direction</string>
+    <string name="ui_edge_direction_hint">0° is right, 90° is bottom, 180° is left, 270° is top.</string>
+    <string name="ui_dark_contour">Black outline</string>
+    <string name="ui_dark_contour_strength">Contour opacity</string>
+    <string name="ui_dark_contour_width">Contour thickness</string>
+    <string name="ui_dark_contour_softness">Inner edge softness</string>
+    <string name="ui_dark_contour_overlap">Highlight over the contour</string>
+    <string name="ui_legacy_glass_edge">Legacy glass edge</string>
+    <string name="ui_legacy_glass_edge_hint">Use the previous static diagonal rim instead of directional edge lighting and black outline.</string>
 </resources>

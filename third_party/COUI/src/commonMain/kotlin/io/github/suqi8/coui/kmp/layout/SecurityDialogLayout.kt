@@ -262,7 +262,7 @@ object SecurityDialogDefaults {
     @Composable
     fun securityDialogColors(
         statementColor: Color = COUITheme.colorScheme.labelSecondary,
-        linkColor: Color = COUITheme.colorScheme.primary,
+        linkColor: Color = COUITheme.colorScheme.link,
         checkboxTextColor: Color = COUITheme.colorScheme.labelSecondary,
     ): SecurityDialogColors = remember(statementColor, linkColor, checkboxTextColor) {
         SecurityDialogColors(

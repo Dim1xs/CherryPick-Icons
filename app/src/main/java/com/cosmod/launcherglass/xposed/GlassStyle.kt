@@ -13,6 +13,7 @@ enum class FolderBackdrop { OWN, ICON, TRANSPARENT }
 data class GlassStyle(val liquid:Boolean,val width:Int,val distortion:Int,
     val radius:Int,val opacity:Int,val filter:ColorMatrixColorFilter?,val folder:Boolean=false,val plateColor:Int?=null,val extendedLens:Boolean=false,val exactLensRadius:Boolean=false,val colorOnly:Boolean=false,val kyant:KyantOptics?=null,val finish:GlassFinish=PrefsHelper.glassFinish,val cornerField:Bitmap?=null,
     val folderBackdrop: FolderBackdrop = FolderBackdrop.OWN, val widgetRefraction: Boolean = false,
+    val widgetBackdrop: Boolean = false,
     val christmas:ChristmasGlass?=null,val christmasScale:Float=1f,
     val christmasIdentity:Int?=null){
     val needsBackdrop get()=!colorOnly && (radius>0 || kyant?.needsBackdrop==true || christmas!=null)

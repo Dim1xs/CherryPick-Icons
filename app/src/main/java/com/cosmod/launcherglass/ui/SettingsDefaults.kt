@@ -36,7 +36,7 @@ object SettingsDefaults {
     }
 
     private fun ScopedSettingsKeys.usesAutomaticIconDefaults(prefs:SharedPreferences)=
-        (this===FolderSettingsKeys || this===WidgetSettingsKeys) &&
+        this===FolderSettingsKeys &&
             prefs.getInt(AutoIconStyle.ENGINE,AutoIconStyle.DEFAULT_ENGINE)==1
 
     internal fun inheritedGlassBoolean(prefs:SharedPreferences,scope:ScopedSettingsKeys,base:String):Boolean {
@@ -68,14 +68,8 @@ object SettingsDefaults {
         editor?.apply()
     }
 
-    private val widgetSwitches = listOf(SettingsProvider.KEY_CLOCK_WIDGET_GLASS, SettingsProvider.KEY_WEATHER_WIDGET_GLASS)
-
-    fun migrateWidgetSwitches(values: Map<String, Any>): Map<String, Any> {
-        val original = values[SettingsProvider.KEY_PHOTO_WIDGET_BLUR] as? Boolean ?: return values
-        return values + widgetSwitches.filterNot(values::containsKey).associateWith { original }
-    }
-
     fun initialize(context: android.content.Context, prefs: android.content.SharedPreferences) {
+        WidgetSettings.migrate(prefs)
         if (!prefs.contains(CustomIconTone.ENABLED) && CustomIconTone.glyphKeys.any(prefs::contains)) {
             prefs.edit().putBoolean(CustomIconTone.ENABLED, true).apply()
         }
@@ -93,13 +87,10 @@ object SettingsDefaults {
         val removed=listOf("ui_md3","settings_cards_v2","refraction_before_blur","folder_refraction_before_blur","photo_widget_refraction_before_blur","artwork_icons",
             "experimental_liquid_optics","dock_event_driven","experimental_compact_dock_effects","experimental_reuse_static_wallpaper",
             "experimental_haze_bloom","blur_color_depth_enabled","blur_color_depth_bits","blur_color_depth_stage","blur_dither","blur_dither_strength",
-            "experimental_ui_header_blur_transparency")
+            "experimental_ui_header_blur_transparency",
+            "edge_light_sensitivity", "edge_light_smoothing",
+            "edge_icons_motion", "edge_folders_motion", "edge_photo_motion", "edge_dock_motion")
         if(removed.any(prefs::contains))prefs.edit().apply {removed.forEach {remove(it)}}.apply()
-        val newSwitches = widgetSwitches.filterNot(prefs::contains)
-        if (newSwitches.isNotEmpty()) prefs.edit().apply {
-            val old = prefs.getBoolean(SettingsProvider.KEY_PHOTO_WIDGET_BLUR, false)
-            newSwitches.forEach { putBoolean(it, old) }
-        }.apply()
         val modeEditor=prefs.edit()
         (listOf(SettingsProvider.KEY_BLUR_STYLE)+ScopedSettingsKeys.all.filter {SettingsProvider.KEY_BLUR_STYLE in it.integers}
             .map {it.key(SettingsProvider.KEY_BLUR_STYLE)}).forEach {key ->
@@ -267,6 +258,7 @@ object SettingsDefaults {
         SettingsProvider.KEY_OPTIMIZE_MINI_ICONS to true,
         SettingsProvider.KEY_COLOR_ONLY_SMALL_FOLDER_ICONS to false,
         SettingsProvider.KEY_OPTIMIZE_FOLDER_RENDERING to false,
+        SettingsProvider.KEY_LEGACY_GLASS_EDGE to false,
         SettingsProvider.KEY_LEGACY_INTERFACE to false,
         SettingsProvider.KEY_DOCK_ENABLED to true,
         SettingsProvider.KEY_DOCK_AUTO_LENGTH to true,
@@ -275,12 +267,6 @@ object SettingsDefaults {
         LogoColor.ENABLED to false,
         CustomIconTone.ENABLED to false,
         SettingsProvider.KEY_CUSTOM_FOLDER_TRANSPARENT to false,
-        SettingsProvider.KEY_WIDGET_MATCH_ICON_OPACITY to false,
-        SettingsProvider.KEY_PHOTO_WIDGET_BLUR to false,
-        SettingsProvider.KEY_CLOCK_WIDGET_GLASS to false,
-        SettingsProvider.KEY_WEATHER_WIDGET_GLASS to false,
-        SettingsProvider.KEY_PHOTO_WIDGET_TINT to false,
-        SettingsProvider.KEY_PHOTO_WIDGET_WHITE_OPAQUE to false,
         SettingsProvider.KEY_FOLDER_ICONS_BLUR_ENABLED to true,
         SettingsProvider.KEY_BLUR_RADIUS_ENABLED to true,
         SettingsProvider.KEY_BLUR_TONE_ENABLED to true,
@@ -297,7 +283,7 @@ object SettingsDefaults {
         SettingsProvider.KEY_DESIGN_ENABLED to true,
         AutoIconStyle.DETAILS to false,
         SettingsProvider.KEY_VOLUME_ENABLED to false
-    )
+    ) + WidgetSettings.booleans + EdgeSettings.booleans
     private val integers = mapOf(
         SettingsProvider.KEY_ICON_COLOR_THEME to 2,
         SettingsProvider.KEY_BLUR_TRANSPARENCY to 15,
@@ -322,11 +308,6 @@ object SettingsDefaults {
         SettingsProvider.KEY_GLYPH_STROKE_OPACITY to 76,
         SettingsProvider.KEY_GLYPH_BOTTOM_SHADE to 80,
         SettingsProvider.KEY_BLUR_VIBRANCY to 0,
-        SettingsProvider.KEY_PHOTO_WIDGET_OPACITY to 55,
-        SettingsProvider.KEY_CLOCK_WIDGET_OPACITY to 58,
-        SettingsProvider.KEY_WEATHER_WIDGET_OPACITY to 42,
-        SettingsProvider.KEY_PHOTO_WIDGET_LIQUID_WIDTH to 40,
-        SettingsProvider.KEY_PHOTO_WIDGET_LIQUID_DISTORTION to 50,
         SettingsProvider.KEY_BLUR_SATURATION to 100,
         SettingsProvider.KEY_BLUR_LIGHTENING to 50,
         SettingsProvider.KEY_ICON_APPEARANCE to 1,
@@ -368,7 +349,7 @@ object SettingsDefaults {
         LogoColor.HUE to 0,
         LogoColor.SATURATION to 0,
         LogoColor.BRIGHTNESS to 100,
-    ) + com.cosmod.launcherglass.util.DesktopSizing.defaults + AutoIconStyle.defaults
+    ) + com.cosmod.launcherglass.util.DesktopSizing.defaults + AutoIconStyle.defaults + WidgetSettings.integers + EdgeSettings.integers
     private val dockDefaults=mapOf(
         "dock_kyant_width" to 80,"dock_kyant_dispersion" to 148,"dock_kyant_highlight" to 70,
         "dock_blur_radius" to 8,"dock_bg_opacity" to 7,"dock_blur_saturation" to 30,

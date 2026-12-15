@@ -357,6 +357,7 @@ object IconGlassHook {
                 view.invalidate()
                 continue
             }
+            if(onlyChangedDrawerSamples && PrefsHelper.gpuEffects && PhotoWidgetMaterial.hasBoundContent(view))continue
             if(!view.getGlobalVisibleRect(visible))continue
             view.getLocationOnScreen(location)
             val stamp=RepaintStamp(location[0],location[1],visible.width(),visible.height(),scroll,wallpaper,revision)

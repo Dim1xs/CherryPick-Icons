@@ -1,14 +1,22 @@
 package com.cosmod.launcherglass.xposed
 
+import android.content.res.Resources
 import android.graphics.*
+import android.os.Handler
 import android.os.SystemClock
 import android.os.Looper
 import android.util.LruCache
 import android.view.View
+import com.cosmod.launcherglass.ui.EdgeSettings
 import com.cosmod.launcherglass.util.*
 import com.cosmod.launcherglass.bridge.HookReflection
+import java.lang.ref.WeakReference
 import java.util.WeakHashMap
+import kotlin.math.exp
+import kotlin.math.max
+import kotlin.math.min
 import kotlin.math.roundToInt
+import kotlin.math.sqrt
 
 /** Shared wallpaper material for folder plates and photo widgets. */
 internal object SurfaceMaterial {
@@ -27,7 +35,12 @@ internal object SurfaceMaterial {
     private const val REBUILD_INTERVAL_MS=48L
     var geometryRevision=0L
         private set
-    fun invalidateGeometry(){geometryRevision++;shapes.evictAll();tracks.clear();warmups.clear();FolderPreviewShape.reset()}
+    fun invalidateGeometry(){
+        geometryRevision++;shapes.evictAll();tracks.clear();warmups.clear()
+        widgetRims.evictAll()
+        synchronized(widgetRimTracks){widgetRimTracks.clear()}
+        FolderPreviewShape.reset()
+    }
     /**
      * Translation- and size-independent description of how the OEM built a
      * contour. Hashing absolute path coordinates changed the key whenever a
@@ -70,7 +83,7 @@ internal object SurfaceMaterial {
         val rawW=bounds.width()*scale;val rawH=bounds.height()*scale
         // About 1% quantization absorbs sub-pixel layout and drag jitter; the
         // canvas scale in draw() maps the mask back onto the exact bounds.
-        val step=if(exact || maxResolution>384)1 else (maxOf(rawW,rawH)/96f).roundToInt().coerceIn(1,4)
+        val step=if(exact)1 else (maxOf(rawW,rawH)/96f).roundToInt().coerceIn(1,4)
         val w=((rawW/step).roundToInt()*step).coerceAtLeast(1)
         val h=((rawH/step).roundToInt()*step).coerceAtLeast(1)
         val hasPath=path!=null && !path.isEmpty
@@ -137,7 +150,7 @@ internal object SurfaceMaterial {
      */
     fun draw(canvas:Canvas,bounds:Rect,view:View,identity:android.graphics.drawable.Drawable,radius:Float,path:Path?=null,decorate:Boolean=true,alpha:Int=255,style:GlassStyle=GlassStyle.icons(),nativeShape:android.graphics.drawable.Drawable?=null,nativeMask:Bitmap?=null,pathFingerprint:Long?=null,
              local:RectF?=null,fallback:android.graphics.drawable.Drawable?=null,drawContour:Boolean=true,
-             folderPreviewSource: View? = null, folderPreviewSpan: Int = 0):Boolean {
+             folderPreviewSource: View? = null, folderPreviewSpan: Int = 0, repaintTarget: View? = null):Boolean {
         if(bounds.isEmpty)return false
         if(canvas.quickReject(bounds.left.toFloat(),bounds.top.toFloat(),bounds.right.toFloat(),bounds.bottom.toFloat()))return true
         // Even an owner awaiting its first wallpaper needs the ready event.
@@ -145,24 +158,29 @@ internal object SurfaceMaterial {
         IconGlassHook.registerMaterialView(view)
         // Clear glass (blur off) needs no wallpaper sample at all.
         val clear=IconMaterialRenderer.clearGlass(style)
-        val sourceWallpaper=if(clear)null else (if(style.folder)WallpaperHelper.getFolderWallpaper(view.context,style.folderBackdrop)else WallpaperHelper.getBlurredWallpaper(view.context)) ?: return false
+        val sourceWallpaper=if(clear)null else (when {
+            style.widgetBackdrop -> WallpaperHelper.getWidgetWallpaper(view.context)
+            style.folder -> WallpaperHelper.getFolderWallpaper(view.context,style.folderBackdrop)
+            else -> WallpaperHelper.getBlurredWallpaper(view.context)
+        }) ?: return false
         // Native drag preview Picture: leave the footprint empty; the DragView
         // draws this material live (see DragPreviewMaterial).
         if(DragPreviewMaterial.captures(canvas) && DragPreviewMaterial.captureSurface(canvas,view,
                 DragPreviewMaterial.Surface(Rect(bounds),radius,path?.let(::Path),decorate,alpha,style,nativeShape,nativeMask,pathFingerprint,identity,fallback,drawContour)))return true
         // The launcher may render a drag shadow to a software Canvas. A GPU
         // wallpaper cannot be sampled there; use the shared software snapshot.
-        val shape=shape(bounds,radius,path,nativeShape,nativeMask,pathFingerprint,identity,view)
+        val throttleTarget = repaintTarget ?: view
+        val shape=shape(bounds,radius,path,nativeShape,nativeMask,pathFingerprint,identity,throttleTarget)
         if (folderPreviewSource != null) FolderPreviewShape.report(folderPreviewSource, shape.mask, bounds, folderPreviewSpan)
         // A native destination clip owns the silhouette. Reuse its path for
         // a narrow rim, with no extra inner bevel or rounded lens.
         val contourMask=if(!drawContour && path!=null && !path.isEmpty)
-            shape(bounds,radius,path,pathFingerprint=pathFingerprint,identity=null,view=view).mask else shape.mask
+            shape(bounds,radius,path,pathFingerprint=pathFingerprint,identity=null,view=throttleTarget).mask else shape.mask
         val footprint=local ?: RectF(bounds)
         val metrics=view.resources.displayMetrics
         val rimlessStyle=style.withoutEdgeHighlight().let {
             if (it.christmas==null) it else {
-                val owner=folderPreviewSource ?: view
+                val owner=folderPreviewSource ?: repaintTarget ?: view
                 val item=owner.tag
                 val itemId=item?.let { tag -> (NativeIconAccess.field(tag,"id") as? Number)?.toLong() }
                 val widgetId=(owner as? android.appwidget.AppWidgetHostView)?.appWidgetId
@@ -175,8 +193,21 @@ internal object SurfaceMaterial {
             (nativeMask != null || (path != null && !path.isEmpty)))
             rimlessStyle.copy(cornerField=GlassGeometry.contourField(contourMask)) else rimlessStyle
         fun drawRims(target:Canvas) {
-            if(decorate)contour(target,bounds,radius,path,nativeMask.takeIf {drawContour || path==null},
-                style,nativeShape,pathFingerprint)
+            if (!decorate || style.christmas != null) return
+            if (PrefsHelper.legacyGlassEdge) {
+                contour(target,bounds,radius,path,nativeMask.takeIf {drawContour || path==null},
+                    style,nativeShape,pathFingerprint)
+            } else if (style.folder) {
+                val snapshot = TransitionCapture.captures(target) || NativeSurfaceLive.drawingFlight
+                val edgeView = view.takeUnless { snapshot }
+                EdgeLight.draw(
+                    target, bounds, contourMask, edgeView, style.liquid,
+                    shareRim = !snapshot && !ForeignDraw.isForeign(view),
+                    surface = EdgeSettings.SURFACE_FOLDERS,
+                    displayEdge = minOf(bounds.width(), bounds.height()).toFloat(),
+                    density = metrics.density,
+                )
+            }
         }
         if(canvas.isHardwareAccelerated && !TransitionCapture.captures(canvas) && NativeSurfaceLive.materialSource==null && !ForeignDraw.isForeign(view))
             ParentBackdrop.record(view,identity,footprint,contourMask,radius,plateStyle,decorate)
@@ -188,7 +219,11 @@ internal object SurfaceMaterial {
             val screenW=metrics.widthPixels;val screenH=metrics.heightPixels
             val plateColor=style.plateColor ?: PrefsHelper.plateColor(SurfaceTone.base())
             if(NativeSurfaceLive.capture(canvas,shape.mask.width,shape.mask.height){target ->
-                val retained=if(clear)null else ((if(style.folder)WallpaperHelper.getFolderWallpaper(backdrop=style.folderBackdrop)else WallpaperHelper.getBlurredWallpaper())
+                val retained=if(clear)null else ((when {
+                    style.widgetBackdrop -> WallpaperHelper.getWidgetWallpaper()
+                    style.folder -> WallpaperHelper.getFolderWallpaper(backdrop=style.folderBackdrop)
+                    else -> WallpaperHelper.getBlurredWallpaper()
+                })
                     ?.takeUnless {it.isRecycled} ?: sourceWallpaper?.takeUnless {it.isRecycled})
                 val image=retained?.let {WallpaperHelper.forCanvas(it,target)}
                 val screen=NativeSurfaceLive.sampleBounds(capturedBounds) ?: resting
@@ -295,7 +330,7 @@ internal object SurfaceMaterial {
     }
     fun contour(canvas:Canvas,bounds:Rect,radius:Float,path:Path?,nativeMask:Bitmap?,style:GlassStyle,
         nativeShape:android.graphics.drawable.Drawable?=null,pathFingerprint:Long?=null,alpha:Float=1f) {
-        if(style.christmas!=null || bounds.isEmpty || alpha<=0f || (stroke()<=0 && highlight(style)<=0))return
+        if(!PrefsHelper.legacyGlassEdge || style.christmas!=null || bounds.isEmpty || alpha<=0f || (stroke()<=0 && highlight(style)<=0))return
         // Keep the wallpaper sample small. Only the cached rim uses the
         // physical plate resolution, so the edge stays sharp independently.
         val mask=shape(bounds,radius,path,native=nativeShape,nativeMask=nativeMask,
@@ -303,7 +338,7 @@ internal object SurfaceMaterial {
         drawRims(canvas,bounds,mask,style,alpha)
     }
     fun drawRims(canvas:Canvas,bounds:Rect,mask:Bitmap,style:GlassStyle,alpha:Float=1f) {
-        if(style.christmas!=null)return
+        if(!PrefsHelper.legacyGlassEdge || style.christmas!=null)return
         val stroke=stroke()
         val highlight=highlight(style)
         if(stroke<=0 && highlight<=0)return
@@ -311,15 +346,246 @@ internal object SurfaceMaterial {
         if(stroke>0)canvas.drawBitmap(GlassGeometry.rim(mask,opacity=stroke),null,bounds,paint)
         if(highlight>0)canvas.drawBitmap(GlassGeometry.rim(mask,edgeOnly=true,opacity=highlight,optical=true),null,bounds,paint)
     }
-
-    internal fun drawWidgetFlight(canvas: Canvas, bounds: Rect, radius: Float, path: Path?,
-        nativeMask: Bitmap?, color: Int, opacity: Int, alpha: Float) {
-        if (bounds.isEmpty || alpha <= 0f) return
-        val mask = shape(bounds, radius, path, nativeMask = nativeMask).mask
-        val paint = Paint(Paint.FILTER_BITMAP_FLAG).apply {
-            colorFilter = PorterDuffColorFilter(color, PorterDuff.Mode.SRC_IN)
-            this.alpha = (opacity * 2.55f * alpha).roundToInt()
+    fun edge(
+        canvas: Canvas, bounds: Rect, radius: Float, path: Path?, nativeMask: Bitmap?,
+        view: View?, alpha: Float, liquid: Boolean,
+    ) {
+        if (PrefsHelper.legacyGlassEdge || bounds.isEmpty || alpha <= 0f) return
+        val mask = shape(bounds, radius, path, nativeMask = nativeMask, maxResolution = 512).mask
+        val density = view?.resources?.displayMetrics?.density ?: Resources.getSystem().displayMetrics.density
+        val save = if (alpha < 0.999f) canvas.saveLayerAlpha(RectF(bounds), (alpha * 255f).roundToInt().coerceIn(0, 255)) else -1
+        try {
+            EdgeLight.draw(
+                canvas, bounds, mask, view, liquid,
+                surface = EdgeSettings.SURFACE_WIDGETS,
+                displayEdge = minOf(bounds.width(), bounds.height()).toFloat(),
+                density = density,
+            )
+        } finally {
+            if (save >= 0) canvas.restoreToCount(save)
         }
-        canvas.drawBitmap(mask, null, bounds, paint)
+    }
+
+    private data class WidgetRimKey(
+        val w: Int,
+        val h: Int,
+        val radiusBits: Int,
+        val fingerprint: Long,
+        val nativeKey: Int,
+        val opacity: Int,
+    )
+
+    private class WidgetRimTrack(
+        var lastBitmap: Bitmap? = null,
+        var pendingKey: WidgetRimKey? = null,
+        var lastScheduledAt: Long = 0L,
+        var debounceTask: Runnable? = null,
+    )
+
+    private val widgetRims = object : LruCache<WidgetRimKey, Bitmap>(16 * 1024 * 1024) {
+        override fun sizeOf(key: WidgetRimKey, value: Bitmap) = value.allocationByteCount + 64
+    }
+    private val widgetRimTracks = WeakHashMap<Any, WidgetRimTrack>()
+    private val mainHandler = Handler(Looper.getMainLooper())
+    private val contourPaint = ThreadLocal.withInitial { Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG) }
+
+    fun contour(
+        canvas: Canvas, bounds: Rect, radius: Float, path: Path? = null, nativeMask: Bitmap? = null, opacity: Int,
+        pathFingerprint: Long? = null, identity: Any? = null, view: View? = null,
+    ) {
+        if (opacity <= 0 || bounds.isEmpty) return
+        val clampedOpacity = opacity.coerceIn(0, 100)
+        val longest = maxOf(bounds.width(), bounds.height()).coerceAtLeast(1)
+        val scale = minOf(1f, 1440f / longest)
+        val w = (bounds.width() * scale).roundToInt().coerceAtLeast(1)
+        val h = (bounds.height() * scale).roundToInt().coerceAtLeast(1)
+        val hasPath = path != null && !path.isEmpty
+        val effectiveMask = if (hasPath) null else nativeMask?.takeUnless { it.isRecycled }
+        val family = when {
+            effectiveMask != null -> 0L
+            pathFingerprint != null -> pathFingerprint
+            hasPath -> 2L
+            else -> 1L
+        }
+        val fingerprint = if (family == 2L) normalizedFingerprint(path!!, bounds, w, h) else family
+        val nativeKey = if (effectiveMask != null) {
+            31 * System.identityHashCode(effectiveMask) + effectiveMask.generationId
+        } else 0
+        val key = WidgetRimKey(w, h, java.lang.Float.floatToIntBits(radius), fingerprint, nativeKey, clampedOpacity)
+        val paint = contourPaint.get()!!
+
+        widgetRims.get(key)?.let { cached ->
+            if (identity != null) {
+                synchronized(widgetRimTracks) {
+                    val track = widgetRimTracks.getOrPut(identity) { WidgetRimTrack() }
+                    track.lastBitmap = cached
+                    track.pendingKey = null
+                    track.debounceTask?.let(mainHandler::removeCallbacks)
+                    track.debounceTask = null
+                }
+            }
+            canvas.drawBitmap(cached, null, bounds, paint)
+            return
+        }
+
+        val previous = identity?.let {
+            synchronized(widgetRimTracks) { widgetRimTracks[it]?.lastBitmap?.takeUnless(Bitmap::isRecycled) }
+        }
+        if (previous != null) {
+            canvas.drawBitmap(previous, null, bounds, paint)
+        } else {
+            val fastMask = shape(
+                bounds, radius, path, nativeMask = effectiveMask,
+                pathFingerprint = pathFingerprint, identity = identity, view = view, maxResolution = 256,
+            ).mask
+            canvas.drawBitmap(GlassGeometry.rim(fastMask, opacity = clampedOpacity), null, bounds, paint)
+        }
+
+        val track = identity?.let {
+            synchronized(widgetRimTracks) { widgetRimTracks.getOrPut(it) { WidgetRimTrack() } }
+        }
+        val shouldSchedule = synchronized(widgetRimTracks) {
+            if (track != null && track.pendingKey == key) false
+            else {
+                track?.debounceTask?.let(mainHandler::removeCallbacks)
+                track?.debounceTask = null
+                track?.pendingKey = key
+                true
+            }
+        }
+        if (!shouldSchedule) return
+
+        val boundsCopy = Rect(bounds)
+        val pathCopy = if (hasPath) Path(path) else null
+        val maskCopy = if (!hasPath && effectiveMask != null) {
+            runCatching {
+                if (effectiveMask.config == Bitmap.Config.HARDWARE) effectiveMask.copy(Bitmap.Config.ARGB_8888, false)
+                else Bitmap.createBitmap(effectiveMask)
+            }.getOrNull()
+        } else null
+        val weakView = view?.let(::WeakReference)
+
+        fun submitBake() {
+            rimWorker.execute {
+                try {
+                    if (widgetRims.get(key) != null) return@execute
+                    val baked = bakeWidgetRim(boundsCopy, radius, pathCopy, maskCopy, w, h, clampedOpacity)
+                    val finalBitmap = synchronized(widgetRims) {
+                        widgetRims.get(key)?.also { baked.recycle() } ?: baked.also { widgetRims.put(key, it) }
+                    }
+                    if (track != null) {
+                        synchronized(widgetRimTracks) {
+                            if (track.pendingKey == key) {
+                                track.lastBitmap = finalBitmap
+                                track.pendingKey = null
+                            }
+                        }
+                    }
+                    weakView?.get()?.let { target ->
+                        if (target.isAttachedToWindow) target.postInvalidate()
+                    }
+                } catch (t: Throwable) {
+                    if (track != null) {
+                        synchronized(widgetRimTracks) {
+                            if (track.pendingKey == key) track.pendingKey = null
+                        }
+                    }
+                    GlassLogger.animationLimited("PhotoWidget", "widget-contour-bake") {
+                        "Widget contour bake failed: ${t.message}"
+                    }
+                } finally {
+                    if (maskCopy != null && !maskCopy.isRecycled) maskCopy.recycle()
+                }
+            }
+        }
+
+        val now = SystemClock.uptimeMillis()
+        val debounce = synchronized(widgetRimTracks) {
+            val recent = track != null && track.lastScheduledAt > 0L && now - track.lastScheduledAt < 90L
+            if (!recent) {
+                track?.lastScheduledAt = now
+                false
+            } else {
+                val task = Runnable {
+                    synchronized(widgetRimTracks) {
+                        if (track?.pendingKey != key) return@Runnable
+                        track.debounceTask = null
+                        track.lastScheduledAt = SystemClock.uptimeMillis()
+                    }
+                    submitBake()
+                }
+                track!!.debounceTask = task
+                mainHandler.postDelayed(task, 90L)
+                true
+            }
+        }
+        if (!debounce) submitBake()
+    }
+
+    private fun bakeWidgetRim(
+        bounds: Rect,
+        radius: Float,
+        path: Path?,
+        nativeMask: Bitmap?,
+        w: Int,
+        h: Int,
+        opacity: Int,
+    ): Bitmap {
+        val mask = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        val alpha = ByteArray(w * h)
+        try {
+            val canvas = Canvas(mask)
+            canvas.scale(w.toFloat() / bounds.width(), h.toFloat() / bounds.height())
+            canvas.translate(-bounds.left.toFloat(), -bounds.top.toFloat())
+            val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply { color = Color.WHITE }
+            when {
+                nativeMask != null && !nativeMask.isRecycled && nativeMask.width > 2 && nativeMask.height > 2 ->
+                    canvas.drawBitmap(nativeMask, Rect(1, 1, nativeMask.width - 1, nativeMask.height - 1), RectF(bounds), paint)
+                path != null -> canvas.drawPath(path, paint)
+                else -> canvas.drawRoundRect(RectF(bounds), radius, radius, paint)
+            }
+            val maskPixels = IntArray(w * h)
+            mask.getPixels(maskPixels, 0, w, 0, 0, w, h)
+            for (i in maskPixels.indices) alpha[i] = (maskPixels[i] ushr 24).toByte()
+        } finally {
+            mask.recycle()
+        }
+
+        val depth = EuclideanDistance.subpixelDepth(alpha, w, h)
+
+        val pixels = IntArray(w * h)
+        val edge = min(w, h).toFloat()
+        val strength = opacity * .016f
+        val ringScale = max(.7f, edge * .010f)
+        val bevelScale = max(1f, edge * .085f)
+        val steps = (edge * 4f + 16f).toInt()
+        val ringTable = FloatArray(steps) { exp(-(it / 8f) / ringScale) }
+        val bevelTable = FloatArray(steps) { exp(-(it / 8f) / bevelScale) }
+        val halfW = w * .5f
+        val halfH = h * .5f
+        for (y in 0 until h) {
+            val row = y * w
+            val cy = (y + .5f - halfH) / halfH
+            for (x in 0 until w) {
+                val i = row + x
+                val coverage = (alpha[i].toInt() and 255) / 255f
+                if (coverage == 0f) continue
+                val cx = (x + .5f - halfW) / halfW
+                val d = max(depth[i] - .5f, 0f)
+                val index = (d * 8f).toInt()
+                val ring = if (index < steps) ringTable[index] else exp(-d / ringScale)
+                val bevel = if (index < steps) bevelTable[index] else exp(-d / bevelScale)
+                val diagonalCoord = .5f + .5f * (cx * .65f + cy * .76f) / 1.41f
+                val fade = ((diagonalCoord - .12f) / .76f).coerceIn(0f, 1f)
+                val shade = fade * fade * (3f - 2f * fade)
+                val white = ((ring * (.32f - .285f * shade) + bevel * .018f * (1f - shade)) * strength * coverage).coerceIn(0f, .95f)
+                val dark = (ring * (.01f + .14f * shade) * strength * coverage).coerceIn(0f, .8f)
+                val outAlpha = white + dark * (1f - white)
+                if (outAlpha < .002f) continue
+                val c = (white / outAlpha * 255).roundToInt().coerceIn(0, 255)
+                pixels[i] = Color.argb((outAlpha * 255).roundToInt(), c, c, c)
+            }
+        }
+        return Bitmap.createBitmap(pixels, w, h, Bitmap.Config.ARGB_8888)
     }
 }
