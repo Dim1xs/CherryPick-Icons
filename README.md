@@ -1,4 +1,4 @@
-# CherryPick Icons
+﻿# CherryPick Icons Fork
 
 **v0.3.11** · [Релизы / releases](https://github.com/immorgue/CherryPick-Icons/releases) · [Ченжлог / changelog](CHANGELOG.md) · [Совместимость / compatibility](COMPATIBILITY.md)
 
