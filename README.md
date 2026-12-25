@@ -5,7 +5,7 @@
 > [!WARNING]  
 > Latest changes were tested only on OxygenOS 16.1 on System Launcher 16.6.17
 
-[Download APK](https://github.com/Dim1xs/CherryPick-Icons/actions/workflows/build.yml?query=branch%3Amain)
+[Download APK](https://github.com/Dim1xs/CherryPick-Icons/actions/workflows)
 
 **v0.3.11** · [Релизы / releases](https://github.com/immorgue/CherryPick-Icons/releases) · [Ченжлог / changelog](CHANGELOG.md) · [Совместимость / compatibility](COMPATIBILITY.md)
 
