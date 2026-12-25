@@ -37,6 +37,8 @@ internal object WorkspaceIconWarmup {
     private val captures = ArrayDeque<Capture>()
     private var active: Pair<Bitmap,Work>? = null
     private var capturing = false
+    private var activeSince = 0L
+    private var capturingSince = 0L
     private var workspace: WeakReference<ViewGroup>? = null
     private val pump = Runnable { prepareNext() }
     private val scan = Runnable {
@@ -83,6 +85,7 @@ internal object WorkspaceIconWarmup {
     }
 
     fun deferColdIcon(bitmap: Bitmap, host: View?): Boolean {
+        recoverStalled(android.os.SystemClock.uptimeMillis())
         val type = host?.javaClass?.simpleName ?: return false
         if (host == null || Looper.myLooper() != Looper.getMainLooper() || !LiveBlurEngine.isResumed ||
             LiveBlurEngine.isAppLaunchInProgress || !(type.contains("BubbleTextView") || type.contains("FolderIcon") || type.contains("BigFolderItemIcon")) ||
@@ -148,6 +151,9 @@ internal object WorkspaceIconWarmup {
     }
 
     fun repaintPrepared(host: View) {
+        CompatTrace.note("warmup:repaint:${host.javaClass.simpleName}") {
+            "repaintPrepared host=${host.javaClass.simpleName} attached=${host.isAttachedToWindow} width=${host.width} shown=${host.isShown}"
+        }
         IconGlassHook.reRecordPreparedFolderPreview(host)
         host.invalidate()
         val pager = workspace?.get() ?: return
@@ -177,8 +183,23 @@ internal object WorkspaceIconWarmup {
     }
 
     private fun prepareNext() {
-        if (active != null || capturing || !PrefsHelper.enabled || !FeaturePolicy.icons || !LiveBlurEngine.isResumed) return
+        val now = android.os.SystemClock.uptimeMillis()
+        recoverStalled(now)
+        if (active != null || capturing) return
+        if (!PrefsHelper.enabled || !FeaturePolicy.icons) {
+            CompatTrace.note("warmup:disabled") {"Background icon preparation skipped: module disabled or icons off"}
+            return
+        }
+        if (!LiveBlurEngine.isResumed) {
+            CompatTrace.note("warmup:paused") {"Background icon preparation skipped: launcher not resumed"}
+            return
+        }
         if (LiveBlurEngine.activePointerCount > 0 || LiveBlurEngine.isWorkspaceScrolling || LiveBlurEngine.isAppLaunchInProgress) {
+            CompatTrace.note("warmup:blocked") {
+                "Background icon preparation is waiting: pointers=${LiveBlurEngine.activePointerCount}, "+
+                    "scrolling=${LiveBlurEngine.isWorkspaceScrolling}, appLaunch=${LiveBlurEngine.isAppLaunchInProgress}, "+
+                    "queued=${queued.size}, captures=${captures.size}"
+            }
             schedule(45)
             return
         }
@@ -186,6 +207,7 @@ internal object WorkspaceIconWarmup {
         if (urgent == null && captures.isNotEmpty()) {
             val task = captures.removeFirst()
             capturing = true
+            capturingSince = now
             worker.post {
                 val bitmap = runCatching(task.read).getOrNull()
                 main.post {
@@ -224,14 +246,50 @@ internal object WorkspaceIconWarmup {
             return
         }
         active = bitmap to request
+        activeSince = now
         val generation = bitmap.generationId
         worker.post {
             val loaded = runCatching { IconBitmapProcessor.prepare(bitmap) }.isSuccess
             main.post {
-                if (!loaded) failed[bitmap] = generation
+                if (!loaded) {
+                    failed[bitmap] = generation
+                    CompatTrace.note("prepare-failed:${bitmap.width}x${bitmap.height}") {
+                        "Background preparation failed for ${bitmap.width}x${bitmap.height}/${bitmap.config}; icon extracted on the draw thread"
+                    }
+                } else if (!IconBitmapProcessor.isPrepared(bitmap)) {
+                    CompatTrace.note("prepare-miss:${bitmap.width}x${bitmap.height}") {
+                        "Prepared bitmap ${bitmap.width}x${bitmap.height}/${bitmap.config} is not the one the drawable reports; "+
+                            "the build may replace icon bitmaps between draws"
+                    }
+                }
                 active = null
+                CompatTrace.note("warmup:done:${bitmap.width}x${bitmap.height}:${bitmap.config}") {
+                    "Background preparation finished ${bitmap.width}x${bitmap.height}/${bitmap.config} loaded=$loaded "+
+                        "prepared=${IconBitmapProcessor.isPrepared(bitmap)} owners=${request.owners.size}"
+                }
                 if (request.urgent) request.owners.forEach { it.get()?.let(::repaintPrepared) }
                 schedule()
+            }
+        }
+    }
+
+    /**
+     * A stopped worker or a lost callback must not leave every icon native.
+     * Retire the stuck job and let the draw thread process icons itself.
+     */
+    private fun recoverStalled(now: Long) {
+        val running = active
+        if (running != null && activeSince > 0L && now - activeSince > 3000L) {
+            failed[running.first] = running.first.generationId
+            active = null
+            CompatTrace.note("warmup-stall:prepare") {
+                "Background icon preparation stalled for 3 s; continuing with draw-thread extraction"
+            }
+        }
+        if (capturing && capturingSince > 0L && now - capturingSince > 3000L) {
+            capturing = false
+            CompatTrace.note("warmup-stall:capture") {
+                "Background icon capture stalled for 3 s; continuing without the worker"
             }
         }
     }

@@ -54,7 +54,7 @@ internal object DesktopOffsets {
             ModuleHooks.hookAllMethods(hotseat,"getFinalXY",object:HookCallback(){
                 override fun afterHookedMethod(param:MethodHookParam){
                     val view=param.thisObject as? View ?: return
-                    if(!enabled || param.hasThrowable() || view.resources.configuration.orientation!=android.content.res.Configuration.ORIENTATION_PORTRAIT)return
+                    if(!enabled || param.hasThrowable() || !DesktopSizing.layoutAllowed(view.resources.configuration))return
                     val delta=(offsets.getValue(DesktopSizing.DOCK_Y)*view.resources.displayMetrics.density).roundToInt()
                     when(val xy=param.args.getOrNull(1)){
                         is FloatArray->if(xy.size>=2)xy[1]=xy[1]+delta.toFloat()
@@ -67,7 +67,7 @@ internal object DesktopOffsets {
                     if(!enabled || param.hasThrowable())return
                     val rect=param.args.firstOrNull() as? android.graphics.Rect ?: return
                     val child=param.args.getOrNull(1) as? View ?: return
-                    if(child.resources.configuration.orientation!=android.content.res.Configuration.ORIENTATION_PORTRAIT)return
+                    if(!DesktopSizing.layoutAllowed(child.resources.configuration))return
                     val bounds=android.graphics.Rect()
                     try {HookReflection.callMethod(child,"getWorkspaceVisualDragBounds",bounds)}catch(_:Throwable){return}
                     if(!bounds.isEmpty)rect.set(bounds)
@@ -97,7 +97,7 @@ internal object DesktopOffsets {
                         val root=param.thisObject as? View ?: return
                         param.setObjectExtra("previousDockLayout",dockLayouts.get())
                         val dock=find(root,"hotseat")
-                        val desired=if(enabled && root.resources.configuration.orientation==android.content.res.Configuration.ORIENTATION_PORTRAIT)
+                        val desired=if(enabled && DesktopSizing.layoutAllowed(root.resources.configuration))
                             (offsets.getValue(DesktopSizing.DOCK_Y)*root.resources.displayMetrics.density).roundToInt() else 0
                         dockLayouts.set(dock?.let {view ->
                             val previous=dockOffsets[view]?.takeIf {view.top==it.top && view.bottom==it.bottom}
@@ -117,7 +117,7 @@ internal object DesktopOffsets {
                             dockOffsets[dock.view]=Applied(WeakReference(dock.view),dock.desired,dock.view.top,dock.view.bottom)
                         }
                         val root=param.thisObject as? ViewGroup ?: return
-                        if(!enabled || root.resources.configuration.orientation!=android.content.res.Configuration.ORIENTATION_PORTRAIT)return
+                        if(!enabled || !DesktopSizing.layoutAllowed(root.resources.configuration))return
                         val requested=offsets
                         if(requested.values.all {it==0})return
                         val density=root.resources.displayMetrics.density

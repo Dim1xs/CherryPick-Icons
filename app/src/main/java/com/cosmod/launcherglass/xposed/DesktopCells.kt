@@ -31,7 +31,7 @@ internal object DesktopCells {
     private fun number(view:View,name:String)=(NativeIconAccess.field(view,name) as? Number)?.toInt() ?: 0
     private fun dock(view:View)=number(view,"mContainerType")==1
     private fun active(view:View)=PrefsHelper.enabled &&
-        view.resources.configuration.orientation==android.content.res.Configuration.ORIENTATION_PORTRAIT
+        DesktopSizing.layoutAllowed(view.resources.configuration)
     fun load(bundle:Bundle) {
         val width=bundle.getInt(DesktopSizing.CELL_WIDTH,100).coerceIn(80,120)
         val height=bundle.getInt(DesktopSizing.CELL_HEIGHT,100).coerceIn(80,120)

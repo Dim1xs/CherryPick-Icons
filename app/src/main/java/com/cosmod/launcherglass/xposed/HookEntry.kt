@@ -53,6 +53,11 @@ class HookEntry {
                 try {Oxygen16IconSupport.configure(appCtx)}
                 catch(t:Throwable){GlassLogger.e("Compat","Split Flux setup failed; generic icon hooks kept",t)}
                 PrefsHelper.init(appCtx)
+                try {CompatTrace.note("prefs") {"Preferences loaded: enabled=${PrefsHelper.enabled} "+
+                    "icons=${FeaturePolicy.icons} desktop=${FeaturePolicy.desktop} drawerStyling=${FeaturePolicy.drawerStyling} "+
+                    "style=${PrefsHelper.blurStyle} colorOnly=${PrefsHelper.colorOnly} look=${PrefsHelper.iconPalette.autoLook} "+
+                    "backdrop=${PrefsHelper.iconBackdropEnabled} gpu=${PrefsHelper.gpuEffects} liveFps=${PrefsHelper.liveFps}"}}
+                catch(_:Throwable) {}
                 if (com.cosmod.launcherglass.BuildConfig.STARTUP_DIAGNOSTICS) {
                     android.util.Log.i(com.cosmod.launcherglass.util.StartupTrace.TAG,
                         "Launcher hook initialized in $packageName (build ${com.cosmod.launcherglass.BuildConfig.VERSION_NAME})")
@@ -61,6 +66,14 @@ class HookEntry {
                     com.cosmod.launcherglass.util.LauncherIconPreview.listen(appCtx, IconGlassHook::editorPreview)
                 }
                 WallpaperProfileClient.sync(appCtx)
+                // The launcher-side icon trace cannot be read by the report
+                // process directly; publish it after the first draw burst.
+                runCatching {
+                    val compatHandler = android.os.Handler(android.os.Looper.getMainLooper())
+                    val publish = Runnable { CompatTrace.publish(appCtx) }
+                    compatHandler.postDelayed(publish, 6_000L)
+                    compatHandler.postDelayed(publish, 45_000L)
+                }
                 try {
                     val wallpaperHandler = android.os.Handler(android.os.Looper.getMainLooper())
                     val refreshWallpaper = Runnable {

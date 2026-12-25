@@ -22,4 +22,12 @@ internal object DesktopSizing {
     fun padding(base:Int,percent:Int)=(base.coerceAtLeast(0)*percent.coerceIn(0,100)/100f).roundToInt()
     fun downwardShift(topFree:Int,totalFree:Int,percent:Int)=
         ((totalFree-topFree).coerceAtLeast(0)*percent.coerceIn(0,100)/100f).roundToInt()
+    /**
+     * Desktop layout hooks used to be portrait-only (phone oriented). Tablets
+     * run their launcher in landscape permanently, so a sw600dp+ configuration
+     * is allowed in either orientation. Phones keep the original restriction.
+     */
+    fun layoutAllowed(configuration:android.content.res.Configuration):Boolean =
+        configuration.orientation==android.content.res.Configuration.ORIENTATION_PORTRAIT ||
+            configuration.smallestScreenWidthDp>=600
 }

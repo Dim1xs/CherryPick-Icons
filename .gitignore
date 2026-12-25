@@ -17,6 +17,8 @@ Thumbs.db
 !.env.example
 *.log
 /reference/
+.analysis/
+/scratch/
 __pycache__/
 *.pyc
 /releases/

@@ -140,6 +140,13 @@ class SettingsProvider : ContentProvider() {
                     prefs.edit().putInt(KEY_NATIVE_FLUX_SUPPORT,support).apply()
                     context?.contentResolver?.notifyChange(CONTENT_URI,null)
                 }
+                extras?.getString(KEY_COMPAT_TRACE)?.takeIf {it.isNotEmpty()}?.let {trace ->
+                    val stored=trace.take(12000)
+                    if(prefs.getString(KEY_COMPAT_TRACE,null)!=stored) {
+                        prefs.edit().putString(KEY_COMPAT_TRACE,stored).apply()
+                        context?.contentResolver?.notifyChange(CONTENT_URI,null)
+                    }
+                }
                 if (extras?.containsKey(KEY_NATIVE_ICON_DARK) == true) {
                     val dark = extras.getBoolean(KEY_NATIVE_ICON_DARK)
                     if (!prefs.contains(KEY_NATIVE_ICON_DARK) || prefs.getBoolean(KEY_NATIVE_ICON_DARK, false) != dark) {
@@ -453,6 +460,10 @@ class SettingsProvider : ContentProvider() {
         const val METHOD_REPORT_ICON_APPEARANCE = "reportIconAppearance"
         const val KEY_NATIVE_ICON_DARK = "native_icon_dark"
         const val KEY_NATIVE_FLUX_SUPPORT = "native_flux_support"
+        // Launcher-side native icon trace, carried into the bug report so a
+        // launcher build that cannot be installed locally still explains
+        // which icon path it took.
+        const val KEY_COMPAT_TRACE = "compat_trace"
         const val METHOD_GET_ALL = "getAll"
         const val METHOD_SET = "set"
         const val METHOD_SET_AUTO_APPEARANCE="setAutoAppearance"

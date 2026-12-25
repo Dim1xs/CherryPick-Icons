@@ -46,6 +46,11 @@ internal object DiagnosticReport {
             appendLine(device)
             appendLine("\nSettings:")
             appendLine("Passive FrameTimeline: ${if(frameTrace!=null)"attached" else "not available; no recording started"}")
+            prefs.getString(com.cosmod.launcherglass.ui.SettingsProvider.KEY_COMPAT_TRACE,null)
+                ?.takeIf {it.isNotBlank()}?.let {trace ->
+                    appendLine("\nLauncher icon path trace:")
+                    appendLine(trace)
+                }
             prefs.all.toSortedMap().forEach {(key,value)->appendLine("$key=$value")}
             appendLine("\nLogs:");append(GlassLogger.readLogs(context))
         }

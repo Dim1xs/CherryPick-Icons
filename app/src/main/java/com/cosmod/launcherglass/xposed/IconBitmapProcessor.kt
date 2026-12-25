@@ -32,7 +32,12 @@ object IconBitmapProcessor {
         val palette = PrefsHelper.iconPalette
         if (icon.origin == IconOrigin.ARTWORK) return artwork(cached, icon, palette)
         if (!palette.colorsLogo) return icon
-        if (cached.palette == palette) return cached.colored
+        if (cached.palette == palette) {
+            if (cached.colored == null) CompatTrace.note("proc:palette-null:${icon.origin}:${icon.glyphBitmap.width}") {
+                "applyPalette returned the cached null result for ${icon.origin} ${icon.glyphBitmap.width}x${icon.glyphBitmap.height}; palette unchanged"
+            }
+            return cached.colored
+        }
         val glyph = Bitmap.createBitmap(icon.glyphBitmap.width, icon.glyphBitmap.height, Bitmap.Config.ARGB_8888)
         if (palette.autoLook > AutoIconStyle.DEFAULT) {
             val pixels=IntArray(glyph.width*glyph.height)
@@ -127,6 +132,11 @@ object IconBitmapProcessor {
         synchronized(this) {
             if (!src.isRecycled && source(src) == request && cache[src]?.source != request) cache[src] = entry
         }
+        CompatTrace.note("proc:prepare:${src.width}x${src.height}:${src.config}:${src.generationId}") {
+            "prepare ${src.width}x${src.height}/${src.config} gen=${src.generationId} request=$request "+
+                "stored=${cache[src]?.source == request} icon=${entry.icon!=null} colored=${entry.colored!=null} "+
+                "prepared=${isPrepared(src)}"
+        }
     }
 
     private fun source(src: Bitmap): Source {
@@ -138,8 +148,19 @@ object IconBitmapProcessor {
     private fun layers(src: Bitmap): CachedIcon? {
         if (src.isRecycled) return null
         val request = source(src)
-        return cache[src]?.takeIf { it.source == request }
-            ?: CachedIcon(request, processIcon(src, request)).also { cache[src] = it }
+        val hit=cache[src]
+        val match=hit?.takeIf { it.source == request }
+        CompatTrace.note("proc:layers:${src.width}x${src.height}:${src.config}:${src.generationId}:${match!=null}") {
+            "layers ${src.width}x${src.height}/${src.config} gen=${src.generationId} request=$request "+
+                "hit=${hit?.source} match=${hit?.source == request} hitIcon=${hit?.icon!=null} hitColored=${hit?.colored!=null} "+
+                "hitPalette=${hit?.palette == PrefsHelper.iconPalette}"
+        }
+        return match ?: CachedIcon(request, processIcon(src, request)).also {
+            if (it.icon == null) CompatTrace.note("proc:null:${src.width}x${src.height}:${src.config}:${src.generationId}") {
+                "processIcon returned null for ${src.width}x${src.height}/${src.config} gen=${src.generationId} automatic=${request.automatic} layered=${request.layered}"
+            }
+            cache[src] = it
+        }
     }
 
     private var fallbackLogCount = 0
@@ -153,6 +174,9 @@ object IconBitmapProcessor {
             }else null
         } catch (t: Throwable) {
             GlassLogger.e("IconProcessor", "Fallback layers failed", t); null
+        }
+        CompatTrace.note("fallback:$origin:${width}x$height") {
+            "Fallback layers ${origin.name} ${width}x$height automatic=$automatic -> ${result?.origin?.name ?: "null"}"
         }
         if (fallbackLogCount < 12) {
             fallbackLogCount++
@@ -227,6 +251,9 @@ object IconBitmapProcessor {
         }
         if (opaqueCount < if(layered)8 else 50)
             return if(layered) null else fallback(pixels,width,height,IconOrigin.ALPHA_GLYPH,automatic)
+        if (src.config == Bitmap.Config.HARDWARE) CompatTrace.note("hardware:${width}x$height") {
+            "Icon bitmap was HARDWARE ${width}x$height; software copy read for extraction"
+        }
         var maxBucketCount = 0
         var topKey = -1
         for (i in buckets.indices) {
@@ -236,7 +263,12 @@ object IconBitmapProcessor {
             }
         }
         val topRatio = maxBucketCount.toFloat() / opaqueCount
-        if (topRatio < 0.10f || topKey < 0) return if (layered) null else fallback(pixels, width, height, IconOrigin.ARTWORK,automatic)
+        if (topRatio < 0.10f || topKey < 0) {
+            CompatTrace.note("plate:${width}x$height") {
+                "No dominant plate colour ${width}x$height ratio=${String.format(java.util.Locale.ROOT, "%.3f", topRatio)} opaque=$opaqueCount automatic=$automatic"
+            }
+            return if (layered) null else fallback(pixels, width, height, IconOrigin.ARTWORK,automatic)
+        }
         // A photo/illustration can have one relatively common colour (sky,
         // hair, etc.) without having a flat plate. Require both a weak dominant
         // bucket and many populated colours, leaving clean glyph icons alone.
@@ -349,6 +381,9 @@ object IconBitmapProcessor {
                     "Processed frosted icon ${width}x$height: BG=($bgR,$bgG,$bgB) ratio=${String.format(java.util.Locale.ROOT, "%.2f", topRatio)}"
                 )
                 processLogCount++
+            }
+            CompatTrace.note("plate-ok:${width}x$height") {
+                "Plate split ${width}x$height bg=($bgR,$bgG,$bgB) ratio=${String.format(java.util.Locale.ROOT, "%.2f", topRatio)}"
             }
 
             return ProcessedIcon(

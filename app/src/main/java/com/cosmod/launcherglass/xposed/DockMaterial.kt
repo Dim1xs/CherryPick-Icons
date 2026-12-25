@@ -344,9 +344,15 @@ internal object DockMaterial {
         var size=0
         for(index in 0 until container.childCount){
             val child=container.getChildAt(index)
-            if(child.visibility!=View.VISIBLE || !iconBounds(child,icon))continue
+            if(!iconBounds(child,icon))continue
             size=maxOf(size,icon.width(),icon.height())
-            mapped.set(icon)
+            // getIconBounds is padding-top aligned for vertical items while the
+            // compound drawable is drawn centred in the view. Use the real drawn
+            // square (same size, view centre) so the plate is centred on it.
+            val s=maxOf(icon.width(),icon.height())
+            val left=(child.width-s)/2f
+            val top=(child.height-s)/2f
+            mapped.set(left,top,left+s,top+s)
             mapped.offset(container.left+child.x-container.scrollX,(container.top+child.top-container.scrollY).toFloat())
             icons.union(mapped)
         }

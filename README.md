@@ -1,5 +1,10 @@
 ﻿# CherryPick Icons Fork
 
+# Attempt to add compatibility for ColorOS/OxygenOS **TABLET** System Launchers
+
+> [!WARNING]  
+> Latest changes were tested only on OxygenOS 16.1 on System Launcher 16.6.17
+
 **v0.3.11** · [Релизы / releases](https://github.com/immorgue/CherryPick-Icons/releases) · [Ченжлог / changelog](CHANGELOG.md) · [Совместимость / compatibility](COMPATIBILITY.md)
 
 Для этой версии нужен LSPosed с поддержкой libxposed API 102. После обновления перезапустите лаунчер.

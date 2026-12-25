@@ -79,7 +79,7 @@ internal object DesktopGeometry {
                 try {
                     val config=field(profileOwner.get(),"mConfig","mConfig")
                     val width=number(config,"widthPx","s")
-                    if(width>=number(config,"heightPx","t"))return
+                    if(width>=number(config,"heightPx","t") && !DesktopSizing.layoutAllowed(context.resources.configuration))return
                     val columns=Settings.System.getInt(context.contentResolver,"layout_cellcount_x",4).coerceAtLeast(1)
                     val result=DesktopSizing.iconPixels(base,percent,width/columns,(8*context.resources.displayMetrics.density).toInt())
                     DesktopCells.setProfileIconSize(base,result)
@@ -102,7 +102,7 @@ internal object DesktopGeometry {
                     val id=param.args[0] as Int
                     val name=dimensions[id] ?: return
                     val resources=param.thisObject as Resources
-                    if(resources.configuration.orientation!=android.content.res.Configuration.ORIENTATION_PORTRAIT)return
+                    if(!DesktopSizing.layoutAllowed(resources.configuration))return
                     if(resources.getResourcePackageName(id)!=WallpaperHelper.appContext?.packageName)return
                     val base=param.result as Int
                     val key=DesktopSizing.WIDGET_GAPS
@@ -117,7 +117,9 @@ internal object DesktopGeometry {
         val bias=values.getValue(DesktopSizing.BOTTOM_BIAS)
         if(bias==0)return
         val config=field(profile,"mConfig","mConfig")
-        if(number(config,"widthPx","s")>=number(config,"heightPx","t"))return
+        val context=WallpaperHelper.appContext
+        if(number(config,"widthPx","s")>=number(config,"heightPx","t") &&
+            (context==null || !DesktopSizing.layoutAllowed(context.resources.configuration)))return
         val workspace=field(profile,"mWorkspaceParam","mWorkspaceParam")
         val hotseat=field(profile,"mHotseatParam","mHotseatParam")
         val indicator=field(profile,"mPageIndicatorParam","mPageIndicatorParam")

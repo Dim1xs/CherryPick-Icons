@@ -1,5 +1,115 @@
 # Изменения
 
+## v0.3.30
+
+### Русский
+
+- Док на планшете: плашка больше не «висит» выше иконок. `getIconBounds` для вертикальных элементов возвращает верх иконки по `paddingTop`, а рисуется иконка по центру ячейки; `DockMaterial.geometry` теперь строит плашку по реальному квадрату иконки (тот же размер, центр ячейки). Верх плашки на планшете стал 10 вместо −22 (в координатах OplusHotseat), низ остался 203 — плашка симметрична иконкам по вертикали.
+- Горизонтальное положение плашки возвращено к исходному: центр по-прежнему `container.left + container.width/2` (x 1107…2285), плашка снова охватывает всю строку дока вместе с кнопкой всех приложений и разделителем.
+- Для ручной подстройки остаются параметры разработчика «Положение блюра дока по вертикали» (`dock_blur_y`, ±120 dp) и «Высота блюра дока» (`dock_blur_height`, 50–200%).
+
+### English
+
+- Tablet dock: the plate no longer sits above the icons. For vertical items `getIconBounds` returns the icon top at `paddingTop`, while the drawable is drawn centred in the cell; `DockMaterial.geometry` now uses the real drawn icon square (same size, cell centre). On the tablet the plate top became 10 instead of -22 (OplusHotseat coordinates) with the bottom still at 203 — vertically symmetric around the icons.
+- The horizontal position is back to the original: the centre is `container.left + container.width/2` again (x 1107...2285), so the plate covers the whole dock row including the All Apps button and divider.
+- Manual tuning remains available in Developer options: "Dock blur vertical position" (`dock_blur_y`, ±120 dp) and "Dock blur height" (`dock_blur_height`, 50-200%).
+
+## v0.3.28
+
+### Русский
+
+- Размер иконок, размер ячеек сетки и смещения рабочего стола снова работают на планшете: все эти хуки были жёстко ограничены портретной ориентацией (`ORIENTATION_PORTRAIT`), а планшетный лаунчер всегда работает в ландшафте (3392×2400, sw1079dp). Добавлена проверка `DesktopSizing.layoutAllowed`: портрет или экран с `smallestScreenWidthDp >= 600` (планшет). Телефоны в ландшафте по-прежнему не затрагиваются.
+- Ограничение снято в `DesktopCells` (размер ячеек и иконок), `DesktopGeometry` (масштаб иконок через `calculateIconSizeByUxDesign`, отступы виджетов, смещение рабочего стола вниз) и `DesktopOffsets` (вертикальные смещения сетки, индикатора и дока).
+- Проверено на планшете: после установки 0.3.28 и установки масштаба иконок 130% в логе появились строки `[DesktopGeometry] Native icon size 149 -> 194 px (130%)`, `Desktop icon size: 149 -> 160 px`, а скриншот подтвердил увеличенные иконки и ячейки.
+
+### English
+
+- Icon size, grid cell size and desktop offsets work on the tablet again: all these hooks were hard-gated to portrait (`ORIENTATION_PORTRAIT`), while the tablet launcher always runs in landscape (3392x2400, sw1079dp). Added `DesktopSizing.layoutAllowed`: portrait or a screen with `smallestScreenWidthDp >= 600` (tablet). Phones in landscape are still untouched.
+- The gate was lifted in `DesktopCells` (cell and icon size), `DesktopGeometry` (icon scale via `calculateIconSizeByUxDesign`, widget paddings, desktop bottom shift) and `DesktopOffsets` (vertical offsets of grid, indicator and dock).
+- Verified on the tablet: after installing 0.3.28 and setting the icon scale to 130%, the log showed `[DesktopGeometry] Native icon size 149 -> 194 px (130%)`, `Desktop icon size: 149 -> 160 px`, and a screenshot confirmed larger icons and cells.
+
+## v0.3.27
+
+### Русский
+
+- На планшетном System Launcher 16.6.17 (Android 16) хук `drawInternal` для `OplusFastBitmapDrawable`/`FastBitmapDrawable` не вызывается, хотя `draw(Canvas)` вызывается (проверено счётчиками: 4196 вызовов `draw` 157×157 против 0 `drawInternal`). Из-за этого стекло получали только иконки, которые рисуются через `draw()`-хуки SpecialIconSupport (часы, 1×2, превью папок), а обычные иконки рабочего стола оставались нативными.
+- Добавлен запасной путь: после 30 вызовов `draw(Canvas)` без единого вызова `drawInternal` модуль переключается на отрисовку материала на входе в `draw(Canvas)`, повторяя трансформации `FastBitmapDrawable.draw` (translate/scale) и дорисовывая бейдж и sub-layer. На сборках, где хук `drawInternal` работает (телефон 17.3.12), путь не включается.
+- После переключения вызывается `invalidateActiveIcons()`, чтобы иконки перерисовались с материалом. Проверка на планшете: число пикселей нативной плашки (72,57,64) на скриншоте упало с ~254 650 до ~1 950 — иконки рабочего стола получили стекло.
+
+### English
+
+- On the tablet's System Launcher 16.6.17 (Android 16) the `drawInternal` hook for `OplusFastBitmapDrawable`/`FastBitmapDrawable` is never entered, while `draw(Canvas)` is (counters: 4196 `draw` calls for 157x157 drawables vs 0 `drawInternal`). Only icons drawn through SpecialIconSupport's `draw()` hooks (clock, 1x2, folder previews) got glass; ordinary workspace icons stayed native.
+- Added a fallback: after 30 `draw(Canvas)` calls without a single `drawInternal` call, the module renders the material at the `draw(Canvas)` entry, replicating `FastBitmapDrawable.draw` transforms (translate/scale) and drawing the badge and sub-layer. Builds where the `drawInternal` hook works (phone 17.3.12) never enter this fallback.
+- Switching calls `invalidateActiveIcons()` so the icons redraw with material. On the tablet the native plate colour (72,57,64) pixel count in a screenshot dropped from ~254650 to ~1950 — the workspace icons now have glass.
+
+## v0.3.17
+
+### Русский
+
+- Изолированный стенд `tools/device-tests/PadIconStand.java` (запуск: `run_pad_icon_stand.py`): на телефоне через `app_process` без root и без установки планшетного лаунчера загружает его классы из `OplusPadLauncher.apk` и вызывает настоящий `IconGlassHook.drawMaterial`. Проверены software, hardware и hardware с owner-view (путь sampler). На CPH2691 материал с классом `OplusFastBitmapDrawable` из 16.6.17 отрисовался и заметно отличается от нативной иконки, то есть сам рендер и извлечение плашки исправны.
+- Если плашка извлечена в потоке отрисовки после исчерпания бюджета отложенной подготовки, вид теперь один раз получает `postInvalidateOnAnimation` — раньше перерисовку после подготовки заказывал только фоновый worker.
+- Сводка трейса разбита по классам drawable: число отрисовок, число материалов и число отсечённых `quickReject`. Новый ключ `warmup:blocked` показывает, что очередь фоновой подготовки ждёт указателей, прокрутки или запуска приложения.
+
+### English
+
+- Isolated stand `tools/device-tests/PadIconStand.java` (runner: `run_pad_icon_stand.py`): on the phone via `app_process`, without root and without installing the pad launcher, loads its classes from `OplusPadLauncher.apk` and calls the real `IconGlassHook.drawMaterial`. Software, hardware and hardware with an owner view (sampler path) were checked. On CPH2691 the material with the 16.6.17 `OplusFastBitmapDrawable` class rendered and clearly differs from the native icon, so the renderer and plate extraction are sound.
+- When the plate is extracted on the draw thread after the deferral budget is exhausted, the view now gets one `postInvalidateOnAnimation`; previously only the background worker scheduled a repaint after preparation.
+- The trace summary is split per drawable class: draw count, material count and quick-rejected draws. The new `warmup:blocked` key shows when the background preparation queue waits for pointers, scrolling or an app launch.
+
+## v0.3.15
+
+### Русский
+
+- Трейс совместимости теперь записывает сборку модуля и PID процесса лаунчера. По отчёту сразу видно, загрузил ли лаунчер новую версию: LSPosed подключает код модуля при старте процесса, поэтому после обновления APK лаунчер нужно перезапустить (в CherryPick есть кнопка «Перезапустить лаунчер») или перезагрузить устройство.
+
+### English
+
+- The compatibility trace now records the module build and the launcher process id. A report therefore shows whether the launcher actually loaded the new build: LSPosed binds module code when the process starts, so the launcher must be restarted after an APK update (CherryPick has a "Restart launcher" action) or the device rebooted.
+
+## v0.3.14
+
+### Русский
+
+- Бюджет фоновой подготовки иконок больше не сбрасывается при смене битмапа: он привязан только к самому drawable. Сборка, которая выдаёт новый битмап или новое поколение на каждую отрисовку, больше не может держать иконки нативными бесконечно.
+- Добавлен общий предел в 400 отложенных подготовок за процесс: после него иконки извлекаются в потоке отрисовки, даже если drawable пересоздаётся на каждой отрисовке.
+- Сводка трейса теперь показывает число различных drawable и общее число отложенных подготовок — по ней сразу видно, пересоздаёт ли прошивка иконки.
+
+### English
+
+- The background icon preparation budget no longer resets with the bitmap: it is bound to the drawable itself. A build that hands out a new bitmap or a new generation on every draw can no longer keep icons native forever.
+- A process-wide cap of 400 deferred preparations was added; beyond it icons are extracted on the draw thread even when the drawable itself is recreated on every draw.
+- The trace summary now reports the number of distinct drawables and the total number of deferrals, which shows directly whether the firmware recreates icons.
+
+## v0.3.13
+
+### Русский
+
+- Отчёт с планшета показал точку отказа: иконки рабочего стола доходили до извлечения материала, но отдавались в фоновую подготовку и оставались там, поэтому рисовалась нативная иконка. Фоновая подготовка теперь может только отложить иконку: после двух отрисовок без готового битмапа плашка извлекается в потоке отрисовки.
+- У очереди появился сторожевой таймер (3 с на зависшую задачу и захват, 2.5 с на незавершённый фоновый захват иконки), поэтому остановленный worker больше не оставляет все иконки нативными.
+- Нативные morph-иконки (`IconFancyDrawable`, `fancyicon`) исключены из автоподключения к неизвестным классам: растянутые иконки 1x2 остаются под управлением OEM-аниматора, без второго материала.
+- Новые строки трейса: `defer-budget`, `warmup-stall:prepare`, `warmup-stall:capture`, `prepare-failed`, `prepare-miss`, `capture-timeout`, `discover-native`.
+
+### English
+
+- The tablet report pinpointed the failure: desktop icons reached material extraction, were handed to background preparation, and stayed there, so the native icon was drawn. Background preparation may now only delay an icon: after two draws without a prepared bitmap the plate is extracted on the draw thread.
+- The queue has a watchdog (3 s for a stuck job or capture, 2.5 s for an unfinished off-thread icon capture), so a stopped worker no longer leaves every icon native.
+- Native morph icons (`IconFancyDrawable`, `fancyicon`) are excluded from unknown-drawable discovery, so stretched 1x2 icons keep their OEM animator without a second material.
+- New trace lines: `defer-budget`, `warmup-stall:prepare`, `warmup-stall:capture`, `prepare-failed`, `prepare-miss`, `capture-timeout`, `discover-native`.
+
+## v0.3.12
+
+### Русский
+
+- Подготовка к планшетному System Launcher 16.6.17 (OnePlus Pad 4, OxygenOS 16). Хуки иконок теперь устанавливаются первыми и независимо от необязательных адаптеров превью и перетаскивания: сбой последних больше не оставляет иконки без стекла, когда папки, док и виджеты уже оформлены.
+- Если сборка лаунчера рисует иконки собственным классом `Drawable`, модуль разово подключается к его `draw(Canvas)` на рабочем столе и извлекает плашку общим путём. Неудачное извлечение возвращает нативную иконку.
+- Добавлен ограниченный трейс совместимости (тег `CherryPickCompat`): версия лаунчера, найденные классы, класс иконок на рабочем столе, итог извлечения плашки и сводка каждые 240 отрисовок. Трейс передаётся в настройки модуля и входит в ZIP-отчёт диагностики. Подробности: [docs/pad-16.6.17-compat.md](docs/pad-16.6.17-compat.md).
+
+### English
+
+- Prepares for the tablet System Launcher 16.6.17 (OnePlus Pad 4, OxygenOS 16). Icon hooks install first and independently of the optional preview and drag adapters, so a failure there can no longer leave icons unstyled while folders, the dock and widgets already have glass.
+- When a launcher build draws workspace icons with its own `Drawable` class, the module attaches once to that class's `draw(Canvas)` and extracts the plate through the common path. A failed extraction keeps the native icon.
+- Adds a bounded compatibility trace (tag `CherryPickCompat`): launcher version, resolved classes, the desktop icon class, the plate extraction outcome, and totals every 240 draws. The trace is sent to the module settings and included in the ZIP diagnostics report. Details: [docs/pad-16.6.17-compat.md](docs/pad-16.6.17-compat.md).
+
 ## v0.3.11
 
 ### Русский
